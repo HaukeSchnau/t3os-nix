@@ -1,0 +1,119 @@
+{
+  description = "T3OS on NixOS: a headless machine for coding agents, as a NixOS module (unofficial port)";
+
+  nixConfig = {
+    extra-substituters = [ "https://cache.numtide.com" ];
+    extra-trusted-public-keys = [ "niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g=" ];
+  };
+
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    t3os = {
+      url = "github:pingdotgg/t3os/v0.0.6";
+      flake = false;
+    };
+    # Not following our nixpkgs: only builds against its own nixpkgs are in its binary cache.
+    llm-agents.url = "github:numtide/llm-agents.nix";
+    disko = {
+      url = "github:nix-community/disko";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+  };
+
+  outputs =
+    {
+      self,
+      nixpkgs,
+      t3os,
+      llm-agents,
+      disko,
+    }:
+    let
+      inherit (nixpkgs) lib;
+      eachSystem = lib.genAttrs [
+        "x86_64-linux"
+        "aarch64-linux"
+      ];
+      pkgsFor = eachSystem (
+        system:
+        import nixpkgs {
+          inherit system;
+          config.allowUnfreePredicate = pkg: lib.getName pkg == "google-chrome";
+        }
+      );
+    in
+    {
+      packages = eachSystem (
+        system:
+        let
+          pkgs = pkgsFor.${system};
+        in
+        {
+          runtime = pkgs.callPackage ./nix/runtime.nix { src = t3os; };
+          inherit (llm-agents.packages.${system})
+            claude-code
+            codex
+            opencode
+            ccusage
+            t3code
+            ;
+        }
+      );
+
+      nixosModules = {
+        default =
+          { pkgs, ... }:
+          {
+            imports = [ ./modules ];
+            t3os.packages = lib.mapAttrs (_: lib.mkDefault) self.packages.${pkgs.stdenv.hostPlatform.system};
+          };
+        disk = {
+          imports = [
+            disko.nixosModules.disko
+            ./modules/disk.nix
+          ];
+        };
+      };
+
+      templates.default = {
+        path = ./template;
+        description = "One T3OS machine, ready for nixos-anywhere";
+      };
+
+      nixosConfigurations.example = lib.nixosSystem {
+        modules = [
+          self.nixosModules.default
+          self.nixosModules.disk
+          ./template/configuration.nix
+          {
+            nixpkgs.hostPlatform = "x86_64-linux";
+            users.users.agent.openssh.authorizedKeys.keys = [
+              "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA example"
+            ];
+          }
+          ./tests/install.nix
+        ];
+      };
+
+      checks = eachSystem (
+        system:
+        let
+          pkgs = pkgsFor.${system};
+          test = file: pkgs.testers.runNixOSTest (import file { inherit self; });
+        in
+        {
+          box = test ./tests/box.nix;
+          firewall = test ./tests/firewall.nix;
+        }
+        // lib.optionalAttrs (system == "x86_64-linux") {
+          install = self.nixosConfigurations.example.config.system.build.installTest;
+          install-bios =
+            (self.nixosConfigurations.example.extendModules {
+              modules = [ { t3os.disk.firmware = "bios"; } ];
+            }).config.system.build.installTest;
+        }
+      );
+
+      formatter = eachSystem (system: pkgsFor.${system}.nixfmt-tree);
+    };
+}

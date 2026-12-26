@@ -1,0 +1,73 @@
+import base64
+import json
+import os
+import subprocess
+import time
+
+MCP = ["/run/current-system/sw/bin/python3", "/run/current-system/sw/lib/t3os/desktop_mcp.py"]
+HOOK = "/run/current-system/sw/lib/t3os/agent-shell.sh"
+
+
+class Session:
+    def __init__(self, key):
+        self.env = {**os.environ, "CLAUDE_CODE_SESSION_ID": key, "T3OS_AGENT": "claude", "BASH_ENV": HOOK}
+        self.server = subprocess.Popen(MCP, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=self.env)
+        self.id = 0
+
+    def tool(self, name, **arguments):
+        self.id += 1
+        request = {"jsonrpc": "2.0", "id": self.id, "method": "tools/call",
+                   "params": {"name": name, "arguments": arguments}}
+        self.server.stdin.write(json.dumps(request) + "\n")
+        self.server.stdin.flush()
+        result = json.loads(self.server.stdout.readline())["result"]
+        assert not result.get("isError"), result
+        return result["content"]
+
+    def shell(self, command):
+        return subprocess.run(["bash", "-c", command], env=self.env, capture_output=True, text=True,
+                              check=True).stdout.strip()
+
+    def close(self):
+        self.server.stdin.close()
+        self.server.wait(10)
+
+
+def until(what, check, seconds=60):
+    deadline = time.monotonic() + seconds
+    while not (value := check()):
+        assert time.monotonic() < deadline, f"timed out: {what}"
+        time.sleep(0.5)
+    return value
+
+
+def screens():
+    return subprocess.run(["t3os-space", "list"], capture_output=True, text=True, check=True).stdout.splitlines()
+
+
+one, two = Session("session-one"), Session("session-two")
+assert one.shell("echo $DISPLAY") == "", "a shell has a display before its session has a screen"
+
+one.tool("screen_info")
+two.tool("screen_info")
+displays = one.shell("echo $DISPLAY"), two.shell("echo $DISPLAY")
+assert displays == (":101", ":102"), displays
+
+one.tool("open_url", url="file:///etc/test/page.html")
+title = until("Chrome shows the page",
+              lambda: next((w for w in one.tool("windows")[0]["text"].splitlines() if "hello from the page" in w), None))
+assert "hello from the page" not in two.tool("windows")[0]["text"], "a window is on the wrong screen"
+
+two.shell("setsid -f xterm -T mine -e sleep 600 >/dev/null 2>&1")  # a shell prompt changes the title
+until("a program from the shell is on the session's screen", lambda: "mine" in two.tool("windows")[0]["text"])
+
+image = base64.b64decode(one.tool("screenshot")[0]["data"])
+assert image.startswith(b"\x89PNG") and len(image) > 10_000, len(image)
+with open("/tmp/screen.png", "wb") as file:
+    file.write(image)
+
+one.close()
+until("the first screen is gone", lambda: len(screens()) == 1)
+two.close()
+until("both screens are gone", lambda: not screens())
+print("window:", title)

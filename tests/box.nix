@@ -1,0 +1,81 @@
+{ self }:
+{ lib, pkgs, ... }:
+let
+  keys = import "${pkgs.path}/nixos/tests/ssh-keys.nix" pkgs;
+  playwrightChromium = pkgs.fetchzip {
+    url = "https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.112/linux64/chrome-headless-shell-linux64.zip";
+    hash = "sha256-NjvVMaNYZs0fP6kp7ieOKFzLynvJYxkHKVrUrmA6pXg=";
+  };
+in
+{
+  name = "t3os-box";
+
+  nodes.box = {
+    imports = [ self.nixosModules.default ];
+    t3os.enable = true;
+    users.users.agent.openssh.authorizedKeys.keys = [ keys.snakeOilEd25519PublicKey ];
+    environment.etc = {
+      "test/mcp.py".source = ./mcp.py;
+      "test/page.html".text = "<title>hello from the page</title>";
+    };
+    virtualisation = {
+      memorySize = 3072;
+      cores = 4;
+      diskSize = 8192;
+    };
+  };
+
+  testScript = ''
+    import json, shlex
+
+    ssh = "ssh -n -i /root/key -o StrictHostKeyChecking=no -o LogLevel=ERROR agent@localhost "
+
+    def agent(command: str) -> str:
+        return box.succeed(ssh + shlex.quote(command))
+
+    box.wait_for_unit("multi-user.target")
+    box.wait_for_unit("user@1000.service")
+    for unit in ["t3os-setup", "t3os-display", "t3os-wm", "t3os-panel", "t3os-spaced", "t3code"]:
+        box.wait_for_unit(f"{unit}.service", "agent")
+    box.wait_for_file("/tmp/t3os-spaces/ctl.sock")
+    box.wait_for_open_port(3773)
+    box.succeed("install -m 600 ${keys.snakeOilEd25519PrivateKey} /root/key")
+
+    with subtest("programs for other distributions run"):
+        agent("printf '#!/bin/bash\\necho $BASH_VERSION' >script && chmod +x script && ./script")
+        ${lib.optionalString pkgs.stdenv.hostPlatform.isx86_64 ''agent("d=~/.cache/ms-playwright/chromium_headless_shell-1208; mkdir -p $d && cp -r ${playwrightChromium} $d/chrome-headless-shell-linux64")''}
+
+    with subtest("npm installs global packages into the home folder"):
+        assert agent("npm prefix -g").strip() == "/home/agent/.local"
+        assert "/home/agent/.local/bin" in agent("echo $PATH")
+
+    with subtest("each agent session has its own screen"):
+        # T3 Code starts agents from a user service. Bash ignores BASH_ENV right below sshd.
+        print(agent("systemd-run --user --quiet --pipe --wait -E PATH python3 /etc/test/mcp.py"))
+        box.copy_from_machine("/tmp/screen.png")
+
+    with subtest("no service of the screens had to restart"):
+        for unit in ["t3os-display", "t3os-wm", "t3os-panel", "t3os-spaced", "t3code"]:
+            state = agent(f"systemctl --user show -P ActiveState -P NRestarts {unit}").split()
+            assert set(state) == {"active", "0"}, f"{unit}: {state}"
+
+    with subtest("upstream's doctor finds nothing broken"):
+        normal_on_a_healthy_pc = {"sandbox.harness"}
+        no_internet = {"boot.clock"}
+        not_in_this_test = {"tools.agent-updates", "limits.swap", "limits.reflink", "limits.disk"}
+        expected = normal_on_a_healthy_pc | no_internet | not_in_this_test
+        # It runs all checks at once with short timeouts, which a busy test machine can miss.
+        for _ in range(3):
+            _, out = box.execute(ssh + "t3os-doctor --json local")
+            checks = json.loads(out)
+            checks = (checks[0] if isinstance(checks, list) else checks)["checks"]
+            for name, check in checks.items():
+                print(f"{check['status']:5} {name:24} {check['detail']}")
+            failed = {name for name, check in checks.items() if check["status"] == "FAIL"}
+            warned = {name for name, check in checks.items() if check["status"] == "WARN"} - expected
+            if not failed | warned:
+                break
+        assert not failed | warned, failed | warned
+        assert "open to the internet: TCP 22, UDP 41641" in checks["sandbox.firewall"]["detail"]
+  '';
+}

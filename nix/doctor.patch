@@ -1,0 +1,104 @@
+--- a/bin/t3os-doctor
++++ b/bin/t3os-doctor
+@@ -66,7 +66,7 @@
+ # Commands an agent runs over plain `ssh host 'cmd'` with no login shell.
+ PLAIN_TOOLS = ("git", "rg", "tmux", "node", "pnpm", "gh", "python3")
+ MANIFEST = Path("/etc/t3os/AGENTS.md")
+-HISTORY = Path("/var/lib/t3os/history.jsonl")
++HISTORY = Path("/etc/t3os/history.jsonl")
+ SPACES_SOCK = "/tmp/t3os-spaces/ctl.sock"
+ AGENT_SHELL = "/usr/local/lib/t3os/agent-shell.sh"
+ CLAUDE_MANAGED = Path("/etc/claude-code")
+@@ -333,8 +333,8 @@
+ 
+ @check("boot", "tailscale")
+ def boot_tailscale(box: Box) -> Result:
+-    # The macOS app binary crashes when started through a symlink, so resolve it.
+-    cli = os.path.realpath(box.which("tailscale") or "/Applications/Tailscale.app/Contents/MacOS/Tailscale")
++    # In nixpkgs this is a link to tailscaled, which looks at the name that started it.
++    cli = box.which("tailscale") or "tailscale"
+     rc, out, err = run([cli, "status", "--json"], env=box.env)
+     try:
+         status = json.loads(out)
+@@ -407,7 +407,7 @@
+         return SKIP, "cannot read it without passwordless sudo"
+     # An update leaves it off on purpose, so do not tell an agent to just turn it on.
+     return WARN, ("off, so the internet can reach what an agent starts if the router lets it in. "
+-                  "Read `t3os guide firewall` before you turn it on")
++                  "Set t3os.firewall.enable to turn it on")
+ 
+ 
+ def open_ports(table: str) -> str:
+@@ -472,19 +472,12 @@
+ def tools_agent_updates(box: Box) -> Result:
+     if not MANIFEST.exists():
+         return SKIP, "no t3os manifest"
+-    timer = "t3os-update-agents.timer"
+-    rc, out, _ = run(["systemctl", "--user", "show", timer, "-p", "UnitFileState,ActiveState"],
+-                     env=box.env)
+-    enabled = {"UnitFileState=enabled", "ActiveState=active"}.issubset(out.splitlines())
+-    if rc != 0 or not enabled or not os.access("/usr/local/bin/t3os-update-agents", os.X_OK):
+-        return WARN, f"hourly CLI updates are off. Run: systemctl --user enable --now {timer}"
+-    rc, result, _ = run(["systemctl", "--user", "show", "t3os-update-agents.service",
+-                         "-p", "Result", "--value"], env=box.env)
+-    if rc != 0 or not result.strip():
+-        return WARN, "hourly timer active, cannot read updater result"
+-    if result.strip() != "success":
+-        return WARN, f"updater result {result.strip()}, check journalctl --user -u t3os-update-agents"
+-    return OK, "hourly timer enabled and active"
++    if run(["systemctl", "is-active", "nixos-upgrade.timer"])[0] != 0:
++        return WARN, "automatic updates are off: set t3os.autoUpdate.enable, or update by hand"
++    result = run(["systemctl", "show", "nixos-upgrade.service", "-p", "Result", "--value"])[1].strip()
++    if result != "success":
++        return WARN, f"the last update ended with {result}, check journalctl -u nixos-upgrade"
++    return OK, "nixos-upgrade.timer is active"
+ 
+ 
+ @check("tools", "python")
+@@ -704,7 +697,7 @@
+         except OSError:
+             ready = False
+         if not ready:
+-            return WARN, "VNC password file missing or empty: run stick/desktop.sh <name> on the setup computer"
++            return WARN, "VNC password file missing or empty: run systemctl --user restart t3os-setup"
+     if ports:
+         return OK, "VNC on " + ", ".join(map(str, ports))
+     return WARN, "no VNC server: you cannot watch or take over"
+@@ -776,7 +769,7 @@
+         claude = (json.loads(read(box.home / ".claude.json", "{}")).get("mcpServers") or {}).get("desktop")
+     except ValueError:
+         claude = None
+-    codex = re.search(r"^\[mcp_servers\.desktop\]\n(.*?)(?=^\[|\Z)", read(box.home / ".codex/config.toml"),
++    codex = re.search(r"^\[mcp_servers\.desktop\]\n(.*?)(?=^\[|\Z)", read("/etc/codex/config.toml"),
+                       re.M | re.S)
+     problems = [] if claude else ["not set up in Claude Code"]
+     if not codex:
+@@ -820,7 +813,7 @@
+     if not any(AGENT_SHELL in h.get("command", "") for group in start for h in group.get("hooks", [])):
+         issues.append("Claude SessionStart hook missing")
+     if any(line not in codex for line in (f'BASH_ENV = "{AGENT_SHELL}"', 'T3OS_AGENT = "codex"', "shell_snapshot = false")):
+-        issues.append("Codex settings are out of date; run: sudo t3os-desktop-setup")
++        issues.append("Codex settings are out of date; run: sudo nixos-rebuild switch")
+     if ":99" in (box.plain.get("DISPLAY"), box.env.get("DISPLAY")):
+         issues.append("shell inherits shared :99")
+     if "DISPLAY=:99" in box.t3_env:
+@@ -1101,9 +1094,7 @@
+     if not total:
+         return WARN, "no swap: memory spikes kill jobs at once"
+     ram = int(re.search(r"^MemTotal:\s+(\d+)", read("/proc/meminfo"), re.M).group(1)) * 1024
+-    root = run(["findmnt", "-no", "SOURCE", "/"])[1].strip()
+-    size = run(["sudo", "-n", "lvs", "--noheadings", "--nosuffix", "--units", "b", "-o", "vg_size", root])[1].strip()
+-    want = swap_target(ram, int(size) if size.isdigit() else None)
++    want = swap_target(ram, shutil.disk_usage("/").total + total)
+     # 10% slack for RAM the firmware keeps.
+     return (OK if total >= want * 0.9 else WARN), f"{gb(total)} swap, {gb(ram)} RAM"
+ 
+@@ -1217,7 +1208,7 @@
+     user = pwd.getpwuid(os.getuid())
+     path = "/usr/bin:/bin:/usr/sbin:/sbin"
+     if platform.system() == "Linux":
+-        path = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
++        path = f"/run/wrappers/bin:/etc/profiles/per-user/{user.pw_name}/bin:/run/current-system/sw/bin"
+     return ["/usr/bin/env", "-i", f"HOME={user.pw_dir}", f"USER={user.pw_name}",
+             f"LOGNAME={user.pw_name}", f"SHELL={user.pw_shell}", f"XDG_RUNTIME_DIR=/run/user/{user.pw_uid}",
+             "SSH_CLIENT=127.0.0.1 0 22",
