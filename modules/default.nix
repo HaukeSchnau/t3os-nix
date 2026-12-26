@@ -28,6 +28,14 @@ in
       '';
     };
 
+    address = mkOption {
+      type = types.str;
+      default = config.networking.hostName;
+      defaultText = lib.literalExpression "config.networking.hostName";
+      example = "office.local";
+      description = "Where `nix run .#update` reaches this machine over SSH.";
+    };
+
     packages = mkOption {
       type = types.attrsOf types.package;
       description = ''

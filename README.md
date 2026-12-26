@@ -42,6 +42,7 @@ say how it went.
 | First boot | Installs the tools, 5 to 15 minutes | Everything is already there |
 | The same machine again | Install, then repeat your changes | Install the same configuration |
 | Websites that need your login | You sign in again for each session | You sign in once |
+| Many machines | Each one on its own | One repo, and one command updates them all |
 | Servers that agents start | `nohup`. They stop too early or never. | `t3os run` |
 | A missing tool | `apt-get install` | `nix shell nixpkgs#tool` |
 | Native builds | Headers with `apt-get` | `nix-shell -p`, or a flake in the project |
@@ -122,6 +123,7 @@ in [modules/](modules).
 `nix flake check` starts virtual machines and tests:
 
 - **box:** two agent sessions at once, a browser for other distributions, and T3OS's own doctor
+- **apply:** a new configuration never overwrites what an agent changed on the machine
 - **firewall:** what the home network and the internet reach, with a Docker port
 - **install, install-bios:** from an empty disk to a running system, and with UEFI an update that dies
   in early boot, after which the version before it starts again

@@ -70,16 +70,19 @@
         };
       };
 
+      lib.fleet = import ./lib/fleet.nix self.nixosModules;
+
       templates.default = {
         path = ./template;
-        description = "One T3OS machine, ready for nixos-anywhere";
+        description = "T3OS machines from one repo, ready for nixos-anywhere";
       };
 
       nixosConfigurations.example = lib.nixosSystem {
         modules = [
           self.nixosModules.default
           self.nixosModules.disk
-          ./template/configuration.nix
+          ./template/shared.nix
+          ./template/machines/office
           {
             nixpkgs.hostPlatform = "x86_64-linux";
             users.users.agent.openssh.authorizedKeys.keys = [
@@ -95,8 +98,17 @@
         let
           pkgs = pkgsFor.${system};
           test = file: pkgs.testers.runNixOSTest (import file { inherit self; });
+          fleet = self.lib.fleet {
+            inputs = { inherit nixpkgs; };
+            root = ./template;
+          };
         in
         {
+          apply = pkgs.runCommand "t3os-apply-test" { } ''
+            bash ${./tests/apply.sh} ${./lib/apply.sh} ${./lib/fleet.sh}
+            touch $out
+          '';
+          commands = pkgs.linkFarm "t3os-commands" fleet.packages.${system};
           box = test ./tests/box.nix;
           firewall = test ./tests/firewall.nix;
         }

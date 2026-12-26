@@ -11,25 +11,11 @@
     };
   };
 
+  # Every folder in machines/ is a machine.
   outputs =
-    { nixpkgs, t3os-nix, ... }:
-    let
-      machine = nixpkgs.lib.nixosSystem {
-        modules = [
-          t3os-nix.nixosModules.default
-          t3os-nix.nixosModules.disk
-          ./configuration.nix
-          ./hardware-configuration.nix
-        ];
-      };
-    in
-    {
-      # The install uses the name t3os. nixos-rebuild looks for the host name.
-      nixosConfigurations = {
-        t3os = machine;
-      }
-      // {
-        ${machine.config.networking.hostName} = machine;
-      };
+    inputs:
+    inputs.t3os-nix.lib.fleet {
+      inherit inputs;
+      root = ./.;
     };
 }

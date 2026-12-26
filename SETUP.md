@@ -28,8 +28,8 @@ The other machine needs a network cable during the install. It can use Wi-Fi aft
 - **The machine itself listens on another port.** Use that port in this step, and `--ssh-port <port>` in
   step 4. As soon as the installer runs, and in the new system, it is port 22. So leave the flag out
   when you run the command in step 4 again.
-- **A router or a host forwards the port.** Then use it to the end: `ssh -p <port>`, `scp -P <port>`,
-  `ssh-keygen -R '[<address>]:<port>'`, and in step 4 `--ssh-port <port> --post-kexec-ssh-port <port>`.
+- **A router or a host forwards the port.** Then use it to the end: `ssh -p <port>`, and in step 4
+  `NIX_SSHOPTS="-p <port>" nix run .#install -- <name> root@<address> --ssh-port <port> --post-kexec-ssh-port <port>`.
 
 Then look at the machine:
 
@@ -41,58 +41,48 @@ Stop here if the disk has less than 64 GB: daily updates keep a week of old syst
 
 ## 3. Write its configuration
 
+One folder describes all machines of your user. For the first one:
+
 ```sh
 mkdir ~/t3os-nix && cd ~/t3os-nix && nix flake init -t github:HaukeSchnau/t3os-nix
 ```
 
-If the folder exists, use another name in all commands below. Do not use `~/t3os`: the original T3OS
-keeps secrets there.
+If your user already has such a folder, use it and copy one of its machines instead. Do not use
+`~/t3os`: the original T3OS keeps secrets there.
 
-In `configuration.nix`, set:
+The folder `machines/office` is a machine, and its name is the host name. Rename it to what your user
+wants. Then set:
 
-- `t3os.disk.device`: the whole disk from `/dev/disk/by-id`, not a partition
-- `t3os.disk.swapSize = "12G"` and `t3Size = "8G"`, if the disk has less than 100 GB
-- `t3os.disk.firmware = "bios"` if the check above said so
-- the public SSH key of your user
-- `networking.hostName` and `time.timeZone`
-- **the network, if it is not a cable with DHCP.** For Wi-Fi, or if the last line of the check above
-  does not say `proto dhcp`, fill in the example for Wi-Fi or for a fixed address. Without it, nobody
-  can reach the machine after the install.
+- in `shared.nix`: the public SSH key of your user, and `time.timeZone`
+- in `machines/<name>/default.nix`:
+  - `t3os.disk.device`: the whole disk from `/dev/disk/by-id`, not a partition
+  - `t3os.disk.swapSize = "12G"` and `t3Size = "8G"`, if the disk has less than 100 GB
+  - `t3os.disk.firmware = "bios"` if the check above said so
+  - **the network, if it is not a cable with DHCP.** For Wi-Fi, or if the last line of the check above
+    does not say `proto dhcp`, fill in the example for Wi-Fi or for a fixed address. Without it, nobody
+    can reach the machine after the install.
+  - `t3os.address`, if this computer will not find the machine under its host name later
 
-For ARM, set `nixpkgs.hostPlatform = "aarch64-linux"` in `hardware-configuration.nix`.
-
-Then pin the versions. The daily update needs this file:
-
-```sh
-cd ~/t3os-nix && nix flake lock
-```
-
-Never write a secret into this folder: Nix copies it to a place that every user can read. Secrets go
-into a folder of their own, which the install copies to the machine:
-
-```sh
-mkdir ~/t3os-nix-files && mkdir -m 755 ~/t3os-nix-files/etc && mkdir -m 700 ~/t3os-nix-files/etc/t3os-secrets
-```
-
-If `~/t3os-nix-files` exists, it is from another install, so use another name for it below too.
-
-Let your user write these files in `~/t3os-nix-files/etc/t3os-secrets`, not in the chat:
+Never write a secret into this folder: Nix copies it to a place that every user can read. Let your user
+write secrets, not in the chat, as files in `~/.config/t3os-nix/<name>/`. The install copies them to
+`/etc/t3os-secrets` on the machine:
 
 - **Tailscale:** a one-time key from <https://login.tailscale.com/admin/settings/keys> in
-  `tailscale-authkey`. Then turn on `services.tailscale.authKeyFile` in `configuration.nix`.
+  `tailscale-authkey`. Then turn on `services.tailscale.authKeyFile` in `shared.nix`.
 - **Wi-Fi:** `WIFI_PASSWORD=<password>` in `wifi.env`
 
 ## 4. Install
 
 ```sh
-cd ~/t3os-nix && nix run github:nix-community/nixos-anywhere -- \
-  --flake .#t3os --target-host root@<address> \
-  --generate-hardware-config nixos-generate-config ./hardware-configuration.nix \
-  --build-on remote --extra-files ~/t3os-nix-files
+cd ~/t3os-nix && nix run .#install -- <name> root@<address>
 ```
 
-The machine downloads and builds its own system, which takes about 20 minutes. If the command stops,
-read the error, fix it and run it again.
+The machine downloads and builds its own system, which takes about 20 minutes. Then it restarts, gets a
+copy of the folder for its daily updates, and `t3os-doctor` checks it. A `WARN` for `sandbox.harness` is
+normal.
+
+If the command stops before the machine restarted, read the error, fix it and run it again. **After the
+restart, do not run it again: it erases the disk.** The command then says how to finish.
 
 If the error says `lacks a signature by a trusted key`, a file came from a binary cache that only this
 computer trusts. Give the installer the same keys, and run the command again:
@@ -101,25 +91,10 @@ computer trusts. Give the installer the same keys, and run the command again:
 nix config show trusted-public-keys | ssh root@<address> 'mkdir -p ~/.config/nix && echo "extra-trusted-public-keys = $(cat)" >> ~/.config/nix/nix.conf'
 ```
 
-The machine restarts. Its SSH host key is new, and its address can be too. Wait until this works:
+## 5. Sign in
 
-```sh
-ssh-keygen -R <address>; ssh -o StrictHostKeyChecking=accept-new agent@<address> true
-```
-
-## 5. Finish
-
-The daily update needs the configuration on the machine:
-
-```sh
-scp -r ~/t3os-nix agent@<address>:/tmp/nixos
-ssh agent@<address> 'sudo mkdir -p /etc/nixos && sudo cp -r /tmp/nixos/. /etc/nixos/ && sudo chown -R root:root /etc/nixos && rm -rf /tmp/nixos'
-ssh agent@<address> 'systemctl --user is-system-running --wait; t3os-doctor'
-rm -rf ~/t3os-nix-files
-```
-
-A `WARN` for `sandbox.harness` is normal. Then your user signs in, in their own terminal, because some
-of these print secrets:
+Your user does this in their own terminal, because some of these print secrets. If SSH says that the
+host key changed, that is the new system: `ssh-keygen -R <address>`.
 
 - Claude Code: `ssh -t agent@<address> claude`
 - Codex: `ssh -t agent@<address> codex login --device-auth`
@@ -131,4 +106,12 @@ of these print secrets:
 
 The VNC password for the agent screens is in `~/.config/t3os/vnc-password` on the machine.
 
-Keep `~/t3os-nix`: it is enough to install the same machine again.
+## Later
+
+Keep `~/t3os-nix`, best in a private Git repo. It is enough to install the same machines again.
+
+- **Change something:** edit the folder, then `nix run .#update`. It gets the newest versions, sends the
+  folder to every machine and switches it. `nix run .#update -- <name>` does one machine.
+- **If an agent changed `/etc/nixos` on a machine,** `update` shows the difference and leaves that
+  machine alone, so that the change is not lost.
+- **Another machine:** copy a folder in `machines/`, and go through this guide again from step 2.

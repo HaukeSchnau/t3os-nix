@@ -2,7 +2,8 @@
 
 - NixOS, not Ubuntu. There is no `apt`. `sudo` needs no password.
 - If a tool is missing, run it from nixpkgs: `nix shell nixpkgs#<package> -c <command>`, or open a shell with several: `nix shell nixpkgs#{ffmpeg,yt-dlp}`. Find a package with `nix search nixpkgs <word>`. Do not work around a missing tool.
-- To keep a tool or change the system (services, users, ports, kernel), edit `/etc/nixos/configuration.nix` and run `sudo nixos-rebuild switch --flake /etc/nixos`. Files in `/etc` and systemd units are made from it, so an edit there fails or is lost. Tell your user what you changed.
+- To keep a tool or change the system (services, users, ports, kernel), edit `/etc/nixos/shared.nix` or `/etc/nixos/machines/<host name>/default.nix` and run `sudo nixos-rebuild switch --flake /etc/nixos`. Files in `/etc` and systemd units are made from it, so an edit there fails or is lost.
+- `/etc/nixos` is a copy of your user's repo. Tell your user what you changed, so that they add it there too.
 - A bad change is easy to undo: `sudo nixos-rebuild switch --rollback`. Older systems are also in the boot menu. This does not change `/etc/nixos`, so undo the change there too. Otherwise the next update brings it back.
 - C libraries and headers are not global. For a native build, use `nix-shell -p gcc pkg-config openssl --run <command>`, or a `flake.nix` in the project.
 - Programs made for other distributions run here, such as npm packages with binaries, Playwright's browsers and curl installers. If one misses a library, add that to `programs.nix-ld.libraries`.
