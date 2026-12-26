@@ -4,8 +4,9 @@
   t3os ps                                what runs, where, and for how long
   t3os logs NAME [-f]                    its output
   t3os stop NAME                         stop it
+  t3os browser                           where to sign in, for the browser that keeps its logins
 
-It runs in the current folder with the environment of the shell. It stops by itself after 3 days, or
+A command runs in the current folder with the environment of the shell. It stops by itself after 3 days, or
 with --keep at the next restart of the machine.
 """
 
@@ -16,6 +17,7 @@ import socket
 import subprocess
 import sys
 import time
+import urllib.request
 
 PREFIX = "t3os-run-"
 DAYS = 3
@@ -128,6 +130,17 @@ def ps():
         print(f"{unit['unit'][len(PREFIX):-8]:16} {where:30} {duration(age):>7}  {state:16} {info['WorkingDirectory']}")
 
 
+def browser():
+    try:
+        urllib.request.urlopen("http://127.0.0.1:9222/json/version", timeout=5).read()
+    except OSError:
+        sys.exit("It does not run. Set t3os.browser.signedIn = true in the configuration to have one.")
+    host = socket.gethostname()
+    print(f"Sign in here    vnc://{host}:5999 on your tailnet, or ssh -L 5999:localhost:5999 and vnc://localhost:5999")
+    print("VNC password    ~/.config/t3os/vnc-password on this machine")
+    print("Agents connect  http://localhost:9222")
+
+
 def main():
     command, args = (sys.argv[1:2] or [""])[0], sys.argv[2:]
     if command == "run" and args not in ([], ["--help"]):
@@ -136,6 +149,8 @@ def main():
         ps()
     elif command == "logs" and args:
         os.execvp("journalctl", log(args[0], *(args[1:] or ["-n", "200", "--no-pager"])))
+    elif command == "browser" and not args:
+        browser()
     elif command == "stop" and len(args) == 1:
         if show(f"{PREFIX}{args[0]}.service")["ActiveState"] == "inactive":
             sys.exit(f"{args[0]} does not run.")

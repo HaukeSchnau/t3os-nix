@@ -13,9 +13,11 @@ in
   nodes.box = {
     imports = [ self.nixosModules.default ];
     t3os.enable = true;
+    t3os.browser.signedIn = true;
     users.users.agent.openssh.authorizedKeys.keys = [ keys.snakeOilEd25519PublicKey ];
     environment.etc = {
       "test/mcp.py".source = ./mcp.py;
+      "test/login.py".source = ./login.py;
       "test/page.html".text = "<title>hello from the page</title>";
     };
     virtualisation = {
@@ -63,6 +65,10 @@ in
         box.fail("curl -fsS localhost:4000")
         box.fail(ssh + shlex.quote("t3os run broken -- false"))
 
+    with subtest("a login survives a restart of the browser"):
+        print(agent("t3os browser"))
+        print(agent("python3 /etc/test/login.py"))
+
     with subtest("no service of the screens had to restart"):
         for unit in ["t3os-display", "t3os-wm", "t3os-panel", "t3os-spaced", "t3code"]:
             state = agent(f"systemctl --user show -P ActiveState -P NRestarts {unit}").split()
@@ -85,8 +91,9 @@ in
             if not failed | warned:
                 break
         assert not failed | warned, failed | warned
-        # Upstream lists it as not built yet.
-        assert checks["jobs.runner"]["status"] == "ok", checks["jobs.runner"]
+        # Upstream lists these as not built yet.
+        for name in ["jobs.runner", "screen.agent-browser"]:
+            assert checks[name]["status"] == "ok", checks[name]
         assert "open to the internet: TCP 22, UDP 41641" in checks["sandbox.firewall"]["detail"]
   '';
 }
