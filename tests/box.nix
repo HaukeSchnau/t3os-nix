@@ -54,6 +54,15 @@ in
         print(agent("systemd-run --user --quiet --pipe --wait -E PATH python3 /etc/test/mcp.py"))
         box.copy_from_machine("/tmp/screen.png")
 
+    with subtest("a server outlives the session that started it"):
+        print(agent("cd /etc/test && t3os run web -- python3 -m http.server 4000"))
+        assert "hello from the page" in agent("curl -fsS localhost:4000/page.html")
+        listed = agent("t3os ps")
+        assert "http://box:4000" in listed and "stops in 3 d" in listed, listed
+        agent("t3os stop web")
+        box.fail("curl -fsS localhost:4000")
+        box.fail(ssh + shlex.quote("t3os run broken -- false"))
+
     with subtest("no service of the screens had to restart"):
         for unit in ["t3os-display", "t3os-wm", "t3os-panel", "t3os-spaced", "t3code"]:
             state = agent(f"systemctl --user show -P ActiveState -P NRestarts {unit}").split()
@@ -76,6 +85,8 @@ in
             if not failed | warned:
                 break
         assert not failed | warned, failed | warned
+        # Upstream lists it as not built yet.
+        assert checks["jobs.runner"]["status"] == "ok", checks["jobs.runner"]
         assert "open to the internet: TCP 22, UDP 41641" in checks["sandbox.firewall"]["detail"]
   '';
 }

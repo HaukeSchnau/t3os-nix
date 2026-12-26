@@ -11,6 +11,7 @@ in
 {
   config = lib.mkIf cfg.enable {
     environment.systemPackages = with pkgs; [
+      (writers.writePython3Bin "t3os" { doCheck = false; } (builtins.readFile ../bin/t3os.py))
       bc
       btop
       bubblewrap

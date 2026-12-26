@@ -24,6 +24,8 @@ say how it went.
 - **A firewall for agents:** private networks and your tailnet reach what an agent starts. The internet
   reaches only SSH, Tailscale and the ports that you open, also with Docker. In an office, a dorm or a
   data center, other people can be on your private network: see `t3os.firewall.trustedNetworks`.
+- **Servers that keep running.** `t3os run web -- pnpm dev` starts one with a name, logs and an address. It
+  outlives the session and stops by itself after 3 days.
 - **The tools that agents expect.** Programs made for other distributions run too, such as Playwright's
   browsers and npm packages with binaries.
 
@@ -37,10 +39,11 @@ say how it went.
 | ARM | No | Yes |
 | First boot | Installs the tools, 5 to 15 minutes | Everything is already there |
 | The same machine again | Install, then repeat your changes | Install the same configuration |
+| Servers that agents start | `nohup`. They stop too early or never. | `t3os run` |
 | A missing tool | `apt-get install` | `nix shell nixpkgs#tool` |
 | Native builds | Headers with `apt-get` | `nix-shell -p`, or a flake in the project |
 
-The last two rows are the price. Every session gets a note that explains them to the agent.
+The last two rows are the price of NixOS. Every session gets a note that explains them to the agent.
 
 ## Start
 
