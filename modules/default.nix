@@ -7,6 +7,7 @@ in
 {
   imports = [
     ./agents.nix
+    ./browser.nix
     ./firewall.nix
     ./network.nix
     ./screens.nix

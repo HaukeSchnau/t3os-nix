@@ -26,6 +26,8 @@ say how it went.
   data center, other people can be on your private network: see `t3os.firewall.trustedNetworks`.
 - **Servers that keep running.** `t3os run web -- pnpm dev` starts one with a name, logs and an address. It
   outlives the session and stops by itself after 3 days.
+- **A browser that stays signed in,** if you turn it on. You sign in once over VNC, and agents use those
+  logins. Every agent on the machine can use all of them.
 - **The tools that agents expect.** Programs made for other distributions run too, such as Playwright's
   browsers and npm packages with binaries.
 
@@ -39,6 +41,7 @@ say how it went.
 | ARM | No | Yes |
 | First boot | Installs the tools, 5 to 15 minutes | Everything is already there |
 | The same machine again | Install, then repeat your changes | Install the same configuration |
+| Websites that need your login | You sign in again for each session | You sign in once |
 | Servers that agents start | `nohup`. They stop too early or never. | `t3os run` |
 | A missing tool | `apt-get install` | `nix shell nixpkgs#tool` |
 | Native builds | Headers with `apt-get` | `nix-shell -p`, or a flake in the project |
@@ -86,6 +89,7 @@ sudo nixos-rebuild switch --flake <your flake> \
 | `t3os.enable` | `false` | |
 | `t3os.user` | `"agent"` | The account of the agents. It gets passwordless `sudo`. |
 | `t3os.autoUpdate.enable` | `false`, `true` in the template | Daily `nix flake update` and rebuild |
+| `t3os.browser.signedIn` | `false` | A shared browser that keeps its logins |
 | `t3os.t3code.enable` | `true` | The T3 Code server |
 | `t3os.t3code.lan` | `true` | Pair devices on your own network, over plain HTTP |
 | `t3os.firewall.enable` | `true` | |
