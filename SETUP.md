@@ -23,6 +23,14 @@ The other machine needs a network cable during the install. It can use Wi-Fi aft
   address and a password for root on its screen. Turn Secure Boot off in the firmware. You cannot type
   that password, so your user runs `ssh-copy-id root@<address>` in their own terminal first.
 
+**If SSH is not on port 22,** find out which case it is:
+
+- **The machine itself listens on another port.** Use that port in this step, and `--ssh-port <port>` in
+  step 4. As soon as the installer runs, and in the new system, it is port 22. So leave the flag out
+  when you run the command in step 4 again.
+- **A router or a host forwards the port.** Then use it to the end: `ssh -p <port>`, `scp -P <port>`,
+  `ssh-keygen -R '[<address>]:<port>'`, and in step 4 `--ssh-port <port> --post-kexec-ssh-port <port>`.
+
 Then look at the machine:
 
 ```sh
@@ -43,7 +51,7 @@ keeps secrets there.
 In `configuration.nix`, set:
 
 - `t3os.disk.device`: the whole disk from `/dev/disk/by-id`, not a partition
-- `t3os.disk.swapSize` and `t3Size`, if the disk has less than 100 GB
+- `t3os.disk.swapSize = "12G"` and `t3Size = "8G"`, if the disk has less than 100 GB
 - `t3os.disk.firmware = "bios"` if the check above said so
 - the public SSH key of your user
 - `networking.hostName` and `time.timeZone`
@@ -83,8 +91,15 @@ cd ~/t3os-nix && nix run github:nix-community/nixos-anywhere -- \
   --build-on remote --extra-files ~/t3os-nix-files
 ```
 
-The machine downloads and builds its own system. If the command stops, read the error, fix it and run
-it again.
+The machine downloads and builds its own system, which takes about 20 minutes. If the command stops,
+read the error, fix it and run it again.
+
+If the error says `lacks a signature by a trusted key`, a file came from a binary cache that only this
+computer trusts. Give the installer the same keys, and run the command again:
+
+```sh
+nix config show trusted-public-keys | ssh root@<address> 'mkdir -p ~/.config/nix && echo "extra-trusted-public-keys = $(cat)" >> ~/.config/nix/nix.conf'
+```
 
 The machine restarts. Its SSH host key is new, and its address can be too. Wait until this works:
 
@@ -99,7 +114,7 @@ The daily update needs the configuration on the machine:
 ```sh
 scp -r ~/t3os-nix agent@<address>:/tmp/nixos
 ssh agent@<address> 'sudo mkdir -p /etc/nixos && sudo cp -r /tmp/nixos/. /etc/nixos/ && sudo chown -R root:root /etc/nixos && rm -rf /tmp/nixos'
-ssh agent@<address> t3os-doctor
+ssh agent@<address> 'systemctl --user is-system-running --wait; t3os-doctor'
 rm -rf ~/t3os-nix-files
 ```
 

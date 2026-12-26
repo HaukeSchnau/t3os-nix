@@ -13,7 +13,7 @@
       # ERASED during the install. List the disks with: ls -l /dev/disk/by-id
       device = lib.mkDefault "/dev/disk/by-id/CHANGE-ME";
       # firmware = "bios"; # for a rented server without UEFI
-      # These two and 1 GB for booting come off the disk first. Less than 100 GB: use 4G and 8G.
+      # These two and 1 GB for booting come off the disk first. Less than 100 GB: use 12G and 8G.
       # 256 GB or more: 32G of swap is better.
       swapSize = "16G";
       t3Size = "32G";
