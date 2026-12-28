@@ -118,7 +118,7 @@ Chrome and Claude Code are not free software. By enabling this module you instal
 The agent screens, the desktop tools and `t3os-doctor` are T3OS's own files. The flake pins a T3OS
 release, and [nix/runtime.nix](nix/runtime.nix) replaces the Ubuntu paths in them. If a new release
 changes one of those lines, the build fails here and not on your machine. NixOS options do the rest,
-in [modules/](modules).
+in [modules/](modules). A daily job opens an issue when T3OS has a newer release.
 
 `nix flake check` starts virtual machines and tests:
 
