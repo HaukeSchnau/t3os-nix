@@ -127,6 +127,9 @@ release, and [nix/runtime.nix](nix/runtime.nix) replaces the Ubuntu paths in the
 changes one of those lines, the build fails here and not on your machine. NixOS options do the rest,
 in [modules/](modules). A daily job opens an issue when T3OS has a newer release.
 
+[AGENTS.md](AGENTS.md) says how to work on this repo, and how to port a T3OS release. Agents and people use the
+same guide.
+
 The USB stick is the official NixOS image. [lib/stick.sh](lib/stick.sh) adds your configuration to it, and a
 kernel option that starts [lib/stick-install.sh](lib/stick-install.sh).
 
