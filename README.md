@@ -9,9 +9,9 @@ It is an unofficial port, not made or endorsed by T3 Tools. Report its bugs here
 > Agents get passwordless root on this machine, and they can use every account you sign in to on it.
 > Use a machine that has nothing else on it.
 
-**Status:** new. It passes its tests in virtual machines, with UEFI and BIOS. Nobody has installed it on
-a real PC yet, and the ARM version has never been started. If you try either, please open an issue and
-say how it went.
+**Status:** new. It passes its tests in virtual machines, with UEFI and BIOS. The ARM version was installed
+and tried by hand in a virtual machine. Nobody has installed it on a real PC yet. If you do, please open an
+issue and say how it went.
 
 ## What you get
 

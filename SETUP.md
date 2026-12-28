@@ -55,6 +55,7 @@ wants. Then set:
   - **the network, if it is not a cable with DHCP.** Fill in the example for Wi-Fi or for a fixed address.
     Over SSH, you need it if the last line of the check above does not say `proto dhcp`. Without it, nobody
     can reach the machine after the install.
+  - only for a stick for an ARM PC: `nixpkgs.hostPlatform = "aarch64-linux"` in `hardware.nix`, next to this file
   - only over SSH, because the stick finds these out by itself:
     - `t3os.disk.device`: the whole disk from `/dev/disk/by-id`, not a partition
     - `t3os.disk.swapSize = "12G"` and `t3Size = "8G"`, if the disk has less than 100 GB
