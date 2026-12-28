@@ -14,6 +14,7 @@ in
     ./system.nix
     ./tools.nix
     ./update.nix
+    ./vm.nix
   ];
 
   options.t3os = {

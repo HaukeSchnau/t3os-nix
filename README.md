@@ -26,6 +26,9 @@ say how it went.
   data center, other people can be on your private network: see `t3os.firewall.trustedNetworks`.
 - **Servers that keep running.** `t3os run web -- pnpm dev` starts one with a name, logs and an address. It
   outlives the session and stops by itself after 3 days.
+- **Throwaway machines.** `t3os vm try` starts a copy of the machine without your logins and files, where an
+  agent can break things or try a change of the system first. It protects from accidents, not from attacks: it
+  can read the machine's Nix store and reach your network.
 - **A browser that stays signed in,** if you turn it on. You sign in once over VNC, and agents use those
   logins. Every agent on the machine can use all of them.
 - **The tools that agents expect.** Programs made for other distributions run too, such as Playwright's
@@ -43,6 +46,7 @@ say how it went.
 | The same machine again | Install, then repeat your changes | Install the same configuration |
 | Websites that need your login | You sign in again for each session | You sign in once |
 | Many machines | Each one on its own | One repo, and one command updates them all |
+| Something risky | On the machine itself | `t3os vm` starts a throwaway copy |
 | Servers that agents start | `nohup`. They stop too early or never. | `t3os run` |
 | A missing tool | `apt-get install` | `nix shell nixpkgs#tool` |
 | Native builds | Headers with `apt-get` | `nix-shell -p`, or a flake in the project |
