@@ -114,6 +114,8 @@ Chrome and Claude Code are not free software. By enabling this module you instal
   t3os-nix itself sends nothing. Claude Code, Codex and Chrome have their own rules.
 - **The kernel check,** which shows an earlier crash on the login screen. `journalctl -k -b -1` has the
   kernel's last messages before a restart.
+- **The graphics card in the agent screens.** nixpkgs builds their server without it, so the processor draws
+  them. Programs without a window can use the card.
 - **Vite+ (`vp`).** nixpkgs does not have it. `curl -fsSL https://vite.plus | bash` installs it.
 - **Secure Boot.** [lanzaboote](https://github.com/nix-community/lanzaboote) can add it.
 - **Disk encryption,** as in T3OS. Without a password at start, the machine can restart by itself.

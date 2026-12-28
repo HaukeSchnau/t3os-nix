@@ -41,7 +41,8 @@ stdenvNoCC.mkDerivation {
       --replace-fail 'art=/usr/local/share/t3os' "art=$out/share/t3os"
     substituteInPlace usr/local/bin/t3os-space \
       --replace-fail '"libcrypto.so.3"' '"${lib.getLib openssl}/lib/libcrypto.so.3"' \
-      --replace-fail '"xtigervncviewer", ["xtigervncviewer"' '"vncviewer", ["vncviewer"'
+      --replace-fail '"xtigervncviewer", ["xtigervncviewer"' '"vncviewer", ["vncviewer"' \
+      --replace-fail '*(["-rendernode", gpu[0]] if gpu else [])' ""
     substituteInPlace usr/local/lib/t3os/wait_button.py \
       --replace-fail '"libX11.so.6"' '"${lib.getLib libx11}/lib/libX11.so.6"'
     substituteInPlace usr/local/bin/t3os-doctor \

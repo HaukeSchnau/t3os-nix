@@ -103,15 +103,10 @@ in
           after = [ "t3os-setup.service" ];
           wants = [ "t3os-setup.service" ];
           script = ''
-            # At boot the GPU driver can still be loading.
-            for _ in $(seq 60); do
-              gpu=$(ls /dev/dri/renderD* 2>/dev/null | head -n 1 || true)
-              [[ -z $gpu ]] || break
-              sleep 0.5
-            done
+            # nixpkgs builds Xvnc without DRI3, so there is no -rendernode for the graphics card.
             exec Xvnc :99 -geometry 1440x900 -depth 24 -localhost -rfbport 5999 \
               -SecurityTypes VncAuth -PasswordFile "$HOME/.config/t3os/vncpasswd" -AlwaysShared \
-              -desktop "$(uname -n)" ''${gpu:+-rendernode "$gpu"}
+              -desktop "$(uname -n)"
           '';
         };
 

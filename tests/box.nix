@@ -26,6 +26,8 @@ in
     boot.kernelParams = [ "rfkill.default_state=0" ];
     boot.kernelModules = [ "mac80211_hwsim" ];
     boot.extraModprobeConfig = "options mac80211_hwsim radios=1";
+    # A graphics card, as in every PC.
+    virtualisation.qemu.options = [ "-device virtio-gpu-pci" ];
     virtualisation = {
       memorySize = 3072;
       cores = 4;
@@ -89,7 +91,8 @@ in
         assert "old-version" not in daemon(), daemon()
         box.wait_until_succeeds(ssh + "t3os-space list")
 
-    with subtest("each agent session has its own screen"):
+    with subtest("each agent session has its own screen, on a machine with a graphics card"):
+        box.succeed("test -e /dev/dri/renderD128")
         # T3 Code starts agents from a user service. Bash ignores BASH_ENV right below sshd.
         print(agent("systemd-run --user --quiet --pipe --wait -E PATH python3 /etc/test/mcp.py"))
         box.copy_from_machine("/tmp/screen.png")
