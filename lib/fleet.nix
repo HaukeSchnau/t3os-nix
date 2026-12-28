@@ -1,4 +1,4 @@
-t3osModules:
+{ t3osModules, flash }:
 {
   inputs,
   root,
@@ -16,6 +16,11 @@ let
       runtimeEnv = {
         FLEET = ./fleet.sh;
         APPLY = ./apply.sh;
+        STICK_INSTALL = ./stick-install.sh;
+        HARDWARE = ../template/machines/office/hardware.nix;
+        FLASH = builtins.toFile "flash.sh" (
+          builtins.replaceStrings [ "flash.sh $disk '" ] [ "nix run .#stick -- $T3OS_MACHINE $disk '" ] flash
+        );
       };
       text = builtins.readFile ./${name}.sh;
     };
@@ -39,6 +44,15 @@ in
             pkgs.gnutar
             pkgs.openssh
             pkgs.nixos-anywhere
+          ];
+          stick = command pkgs "stick" [
+            pkgs.envsubst
+            pkgs.gnutar
+            pkgs.jq
+            pkgs.mtools
+            pkgs.openssh
+            pkgs.python3
+            pkgs.xorriso
           ];
           update = command pkgs "update" [
             pkgs.gnutar

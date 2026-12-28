@@ -40,6 +40,7 @@ say how it went.
 |---|---|---|
 | Undo a bad change | No | `sudo nixos-rebuild switch --rollback` |
 | An update that does not boot | You repair it | After three tries, an older version starts (UEFI only) |
+| A PC | From a USB stick | From a USB stick |
 | Rented servers | No | Yes, over SSH, also with BIOS only |
 | ARM | No | Yes |
 | First boot | Installs the tools, 5 to 15 minutes | Everything is already there |
@@ -123,6 +124,9 @@ The agent screens, the desktop tools and `t3os-doctor` are T3OS's own files. The
 release, and [nix/runtime.nix](nix/runtime.nix) replaces the Ubuntu paths in them. If a new release
 changes one of those lines, the build fails here and not on your machine. NixOS options do the rest,
 in [modules/](modules). A daily job opens an issue when T3OS has a newer release.
+
+The USB stick is the official NixOS image. [lib/stick.sh](lib/stick.sh) adds your configuration to it, and a
+kernel option that starts [lib/stick-install.sh](lib/stick-install.sh).
 
 `nix flake check` starts virtual machines and tests:
 

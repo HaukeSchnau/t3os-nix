@@ -42,21 +42,7 @@ nixos-anywhere --flake ".#$name" --target-host "$target" --build-on remote --ext
   --generate-hardware-config nixos-generate-config "./machines/$name/hardware.nix" "${flags[@]}"
 installed=1
 
-# Another machine of the owner can have one of the addresses, and it accepts the same key.
-# shellcheck disable=SC2154 # fleet.sh sets ssh_options
-is_new_machine() {
-  [[ $(ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=10 \
-    "${ssh_options[@]}" "$1" 'sudo cat /etc/t3os-secrets/install-id' 2>/dev/null) == "$id" ]]
-}
 configured=$(address)
 targets=("${configured%%@*}@${target#*@}" "$configured")
-echo "Waiting for $name to start..."
-ssh-keygen -R "t3os-$name" >/dev/null 2>&1 || true
-for ((i = 0; i < 60; i++)); do
-  target=${targets[i % 2]}
-  ! is_new_machine "$target" || break
-  sleep 5
-done
-((i < 60)) || { echo "The new machine answers neither as ${targets[0]} nor as ${targets[1]}. If it has a new address now, set t3os.address in machines/$name/default.nix." >&2; exit 1; }
-apply "$target"
-remote "$target" 'systemctl --user is-system-running --wait >/dev/null; t3os-doctor'
+find_machine "$id" 5 "${targets[@]}"
+finish

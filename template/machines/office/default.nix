@@ -1,12 +1,13 @@
 # One machine. The name of this folder is its host name.
-{ lib, ... }:
+{ ... }:
 
 {
   imports = [ ./hardware.nix ];
 
   t3os.disk = {
-    # ERASED during the install. List the disks with: ls -l /dev/disk/by-id
-    device = lib.mkDefault "/dev/disk/by-id/CHANGE-ME";
+    # ERASED during the install. A USB stick finds the disk by itself. Over SSH, or if it takes the wrong one,
+    # list the disks with `ls -l /dev/disk/by-id`, and set:
+    # device = "/dev/disk/by-id/...";
     # firmware = "bios"; # for a rented server without UEFI
     # These two and 1 GB for booting come off the disk first. Less than 100 GB: use 12G and 8G.
     # 256 GB or more: 32G of swap is better.

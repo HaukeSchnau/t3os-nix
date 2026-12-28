@@ -70,7 +70,10 @@
         };
       };
 
-      lib.fleet = import ./lib/fleet.nix self.nixosModules;
+      lib.fleet = import ./lib/fleet.nix {
+        t3osModules = self.nixosModules;
+        flash = builtins.readFile "${t3os}/stick/flash.sh";
+      };
 
       templates.default = {
         path = ./template;
@@ -85,6 +88,7 @@
           ./template/machines/office
           {
             nixpkgs.hostPlatform = "x86_64-linux";
+            t3os.disk.device = "/dev/disk/by-id/example";
             users.users.agent.openssh.authorizedKeys.keys = [
               "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA example"
             ];
@@ -109,6 +113,10 @@
             touch $out
           '';
           commands = pkgs.linkFarm "t3os-commands" fleet.packages.${system};
+          stick-disk = pkgs.runCommand "t3os-stick-disk-test" { } ''
+            bash ${./tests/stick-disk.sh} ${./lib/stick-install.sh}
+            touch $out
+          '';
           box = test ./tests/box.nix;
           firewall = test ./tests/firewall.nix;
         }
