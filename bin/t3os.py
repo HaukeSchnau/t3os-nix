@@ -175,8 +175,9 @@ def vm(args):
         memory = int(re.search(r"MemAvailable:\s+(\d+)", f.read())[1]) / 1024**2
     if memory < args.memory:
         sys.exit(f"Only {memory:.0f} GB of memory are free. Stop something, or use less with --memory.")
-    os.makedirs(os.path.dirname(folder), mode=0o700, exist_ok=True)
-    if shutil.disk_usage(os.path.dirname(folder)).free < 15e9:
+    vms = os.path.expanduser(f"~/{VMS}")
+    os.makedirs(vms, mode=0o700, exist_ok=True)
+    if shutil.disk_usage(vms).free < 15e9:
         sys.exit("Less than 15 GB are free on the disk.")
     for number in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(number, lambda *_: sys.exit(1))

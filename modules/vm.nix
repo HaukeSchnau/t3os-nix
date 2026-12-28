@@ -12,7 +12,7 @@ in
 {
   config = lib.mkIf cfg.enable {
     # A copy that ran during a power cut.
-    systemd.tmpfiles.rules = [ "R! ${home}/.cache/t3os/vm" ];
+    systemd.tmpfiles.rules = [ ''R! "${home}/.cache/t3os/vm"'' ];
 
     # `t3os vm` builds this: the machine without its logins, secrets and files. It is there for accidents and
     # not for attackers, because it shares the host's Nix store and its network.
