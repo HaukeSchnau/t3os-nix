@@ -31,7 +31,9 @@ in
       pkgs.gtk3 # gtk-launch, for the menu
       pkgs.mesa-demos
       pkgs.vulkan-tools
+      pkgs.xdg-utils
     ];
+    services.udev.packages = [ runtime ];
     environment.pathsToLink = [
       "/lib/t3os"
       "/share/themes"
@@ -158,6 +160,27 @@ in
         };
       }
     );
+
+    # A restart of the screens closes their windows, so an update leaves the old version running. This
+    # replaces it when no agent has a screen. A system service, because an update starts no new user units.
+    systemd.services.t3os-renew-screens = {
+      description = "Use the new version of the agent screens";
+      startAt = "*:0/10";
+      path = [ runtime ];
+      serviceConfig = {
+        Type = "oneshot";
+        User = cfg.user;
+        TimeoutStartSec = "1min";
+      };
+      script = ''
+        export XDG_RUNTIME_DIR=/run/user/$UID
+        pid=$(systemctl --user show -P MainPID t3os-spaced)
+        [[ $pid != 0 ]] || exit 0
+        ! grep -qzxF ${runtime}/bin/t3os-space "/proc/$pid/cmdline" || exit 0
+        screens=$(t3os-space list)
+        [[ -n $screens ]] || systemctl --user restart t3os-spaced
+      '';
+    };
 
     systemd.user.slices."t3os-space-" = {
       overrideStrategy = "asDropin";

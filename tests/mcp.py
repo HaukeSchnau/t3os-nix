@@ -1,4 +1,5 @@
 import base64
+import glob
 import json
 import os
 import subprocess
@@ -41,10 +42,6 @@ def until(what, check, seconds=60):
     return value
 
 
-def screens():
-    return subprocess.run(["t3os-space", "list"], capture_output=True, text=True, check=True).stdout.splitlines()
-
-
 one, two = Session("session-one"), Session("session-two")
 assert one.shell("echo $DISPLAY") == "", "a shell has a display before its session has a screen"
 
@@ -61,13 +58,21 @@ assert "hello from the page" not in two.tool("windows")[0]["text"], "a window is
 two.shell("setsid -f xterm -T mine -e sleep 600 >/dev/null 2>&1")  # a shell prompt changes the title
 until("a program from the shell is on the session's screen", lambda: "mine" in two.tool("windows")[0]["text"])
 
+two.shell("setsid -f xdg-open file:///etc/test/other.html >/dev/null 2>&1")
+until("a link from a program opens on the session's screen", lambda: "hello from the other page" in two.tool("windows")[0]["text"])
+
+one.tool("click", x=700, y=450)
 image = base64.b64decode(one.tool("screenshot")[0]["data"])
 assert image.startswith(b"\x89PNG") and len(image) > 10_000, len(image)
 with open("/tmp/screen.png", "wb") as file:
     file.write(image)
 
 one.close()
-until("the first screen is gone", lambda: len(screens()) == 1)
+until("the first screen waits for its session", lambda: glob.glob("/tmp/t3os-spaces/by-key/session-one.*"))
 two.close()
-until("both screens are gone", lambda: not screens())
+back = Session("session-one")
+back.tool("screen_info")
+assert back.shell("echo $DISPLAY") == displays[0], "a session that comes back got another screen"
+assert "hello from the page" in back.tool("windows")[0]["text"], "a session that comes back lost its windows"
+back.close()
 print("window:", title)

@@ -3,6 +3,7 @@
   stdenvNoCC,
   src,
   google-chrome,
+  libx11,
   openbox,
   openssl,
   python3,
@@ -41,6 +42,11 @@ stdenvNoCC.mkDerivation {
     substituteInPlace usr/local/bin/t3os-space \
       --replace-fail '"libcrypto.so.3"' '"${lib.getLib openssl}/lib/libcrypto.so.3"' \
       --replace-fail '"xtigervncviewer", ["xtigervncviewer"' '"vncviewer", ["vncviewer"'
+    substituteInPlace usr/local/lib/t3os/wait_button.py \
+      --replace-fail '"libX11.so.6"' '"${lib.getLib libx11}/lib/libX11.so.6"'
+    substituteInPlace usr/local/bin/t3os-doctor \
+      --replace-fail /usr/bin/python3 ${stable}/bin/python3 \
+      --replace-fail hw-watchdog-load.service t3os-watchdog.service
     substituteInPlace usr/local/bin/google-chrome \
       --replace-fail /usr/bin/google-chrome-stable ${lib.getExe google-chrome}
     for file in usr/local/bin/{google-chrome,t3os-space,t3os-doctor} \
@@ -70,7 +76,8 @@ stdenvNoCC.mkDerivation {
     cp -r usr/local/share $out/share
     install -m 755 usr/local/bin/{google-chrome,t3os-space,t3os-doctor} $out/bin/
     install -m 755 usr/local/lib/t3os/{panel,release} $out/lib/t3os/
-    install -m 644 usr/local/lib/t3os/{agent-shell.sh,desktop_mcp.py} $out/lib/t3os/
+    install -m 644 usr/local/lib/t3os/{agent-shell.sh,desktop_mcp.py,wait_button.py} $out/lib/t3os/
+    install -D -m 644 -t $out/lib/udev/rules.d etc/udev/rules.d/90-t3os-apple-ssd.rules
     ln -s ${lib.getExe google-chrome} $out/bin/google-chrome-stable
 
     runHook postInstall

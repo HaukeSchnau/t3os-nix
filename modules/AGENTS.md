@@ -14,12 +14,14 @@
 - To open, test or screenshot a web page, use headless Chrome (in Playwright, `channel: "chrome"`), not the desktop tools. Use your screen for a login, or if your user wants to watch.
 - For a visible app, call `screen_info` and wait for the reply. Check `echo "$DISPLAY"` in the next shell. If it differs, prefix the app command with the returned `DISPLAY=:N`. The shared viewer on `:99` is separate.
 - People can watch your screen and take control of it.
-- At the login page of a website, ask your user to sign in on your screen, not in chat. Give them the address from `screen_info`. The VNC password is in `~/.config/t3os/vnc-password`. The login is gone when your session ends.
+- At the login page of a website, ask your user to sign in on your screen, not in chat. Give them the address from `screen_info`. The VNC password is in `~/.config/t3os/vnc-password`. The login is gone 30 minutes after your session ends.
 - Browser and Electron sandboxes work. Do not add `--no-sandbox`.
 - Use `~/Code` for repos and `~/.cache` for large temporary files. Use `cp --reflink=auto` for copies on the same file system.
 - Check space with `df -h / ~/.t3`. `sudo nix-collect-garbage --delete-older-than 7d` frees old packages.
 - To run Python on another box, send it on stdin: `ssh host 'python3 -' < script.py`. In a shell, a stray `import` line starts a screenshot tool that can block the screen.
-- Before a large build, check `free -h`. If available RAM and free swap are low, reduce the worker count and run one build at a time.
+- Before a large build, check `nproc`, `free -h` and `cat /proc/pressure/{cpu,memory}`. Other agents share this host.
+- A job can run out of memory while the host still has free RAM. In a systemd user scope, run `systemctl --user show "$(basename "$(cut -d: -f3 /proc/self/cgroup)")" -p MemoryCurrent -p EffectiveMemoryHigh -p EffectiveMemoryMax`. The values are in bytes. Parent limits can be shared with other jobs.
+- If memory is tight, run one build at a time with fewer workers, such as `make -j2` or `cargo build -j2`. After a memory kill, reduce concurrency before you retry.
 - After a browser timeout, inspect the page before you repeat a click. The first action may have succeeded.
 - A port that you open is reachable from the local network and the tailnet, not from the internet. To open it to the internet, ask your user first, then add it to `networking.firewall.allowedTCPPorts`.
 - Start every server, and other work that must outlive this session, with `t3os run <name> -- <command>`, not with `nohup`, `&` or `tmux`. It prints the addresses for your user, or the error if it does not start. After 20 seconds without an open port it stops waiting, and `t3os ps` shows the address later. `t3os ps` lists them, and `t3os logs <name>` and `t3os stop <name>` do what they say. A server stops after 3 days. If your user wants to keep it, use `t3os run --keep`: then it runs until the next restart of the box.

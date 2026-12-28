@@ -4,7 +4,7 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     t3os = {
-      url = "github:pingdotgg/t3os/v0.0.6";
+      url = "github:pingdotgg/t3os/v0.0.8";
       flake = false;
     };
     # Not following our nixpkgs: only builds against its own nixpkgs are in its binary cache.

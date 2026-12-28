@@ -19,7 +19,13 @@ in
       "test/mcp.py".source = ./mcp.py;
       "test/login.py".source = ./login.py;
       "test/page.html".text = "<title>hello from the page</title>";
+      "test/other.html".text = "<title>hello from the other page</title>";
     };
+    # A laptop that starts with its Wi-Fi blocked.
+    networking.wireless.networks.home.psk = "not a real network";
+    boot.kernelParams = [ "rfkill.default_state=0" ];
+    boot.kernelModules = [ "mac80211_hwsim" ];
+    boot.extraModprobeConfig = "options mac80211_hwsim radios=1";
     virtualisation = {
       memorySize = 3072;
       cores = 4;
@@ -35,13 +41,26 @@ in
     def agent(command: str) -> str:
         return box.succeed(ssh + shlex.quote(command))
 
-    box.wait_for_unit("multi-user.target")
+    with subtest("a watchdog that restarts the machine is not loaded again"):
+        box.wait_for_file("/dev/watchdog0")
+        box.succeed("test -e /var/lib/t3os/watchdog-try")
+        box.crash()
+        box.wait_for_unit("multi-user.target")
+        assert "exec-condition" in box.succeed("systemctl show -P Result t3os-watchdog")
+        box.fail("test -e /dev/watchdog0")
+        box.succeed("touch -d '31 days ago' /var/lib/t3os/watchdog-try && systemctl start t3os-watchdog")
+        box.wait_for_file("/dev/watchdog0")
+        box.succeed("systemctl stop t3os-watchdog && test ! -e /var/lib/t3os/watchdog-try")
+
     box.wait_for_unit("user@1000.service")
     for unit in ["t3os-setup", "t3os-display", "t3os-wm", "t3os-panel", "t3os-spaced", "t3code"]:
         box.wait_for_unit(f"{unit}.service", "agent")
     box.wait_for_file("/tmp/t3os-spaces/ctl.sock")
     box.wait_for_open_port(3773)
     box.succeed("install -m 600 ${keys.snakeOilEd25519PrivateKey} /root/key")
+
+    with subtest("Wi-Fi that starts blocked is turned on"):
+        assert box.succeed("cat /sys/class/rfkill/*/soft").split() == ["0"]
 
     with subtest("programs for other distributions run"):
         agent("printf '#!/bin/bash\\necho $BASH_VERSION' >script && chmod +x script && ./script")
@@ -50,6 +69,25 @@ in
     with subtest("npm installs global packages into the home folder"):
         assert agent("npm prefix -g").strip() == "/home/agent/.local"
         assert "/home/agent/.local/bin" in agent("echo $PATH")
+
+    with subtest("an update replaces the screen service when no agent has a screen"):
+        def daemon() -> str:
+            return agent("tr '\\0' ' ' </proc/$(systemctl --user show -P MainPID t3os-spaced)/cmdline")
+
+        dropin = "/run/user/1000/systemd/user/t3os-spaced.service.d"
+        agent(f"cp $(readlink -f $(command -v t3os-space)) old-version && mkdir -p {dropin}")
+        agent(f"printf '[Service]\\nExecStart=\\nExecStart=%s daemon\\n' ~/old-version >{dropin}/old.conf")
+        agent(f"systemctl --user daemon-reload && systemctl --user restart t3os-spaced && rm {dropin}/old.conf && systemctl --user daemon-reload")
+        box.wait_until_succeeds(ssh + "t3os-space list")
+        agent("systemd-run --user --quiet --unit=hold -E PATH sh -c 'sleep 600 | t3os-space hold'")
+        box.wait_until_succeeds(ssh + shlex.quote("t3os-space list | grep manual"))
+        box.succeed("systemctl start t3os-renew-screens")
+        assert "old-version" in daemon(), daemon()
+        agent("systemctl --user stop hold")
+        box.wait_until_fails(ssh + shlex.quote("t3os-space list | grep manual"))
+        box.succeed("systemctl start t3os-renew-screens")
+        assert "old-version" not in daemon(), daemon()
+        box.wait_until_succeeds(ssh + "t3os-space list")
 
     with subtest("each agent session has its own screen"):
         # T3 Code starts agents from a user service. Bash ignores BASH_ENV right below sshd.
@@ -76,7 +114,7 @@ in
 
     with subtest("upstream's doctor finds nothing broken"):
         normal_on_a_healthy_pc = {"sandbox.harness"}
-        no_internet = {"boot.clock"}
+        no_internet = {"boot.clock", "boot.time-sync"}
         not_in_this_test = {"tools.agent-updates", "limits.swap", "limits.reflink", "limits.disk"}
         expected = normal_on_a_healthy_pc | no_internet | not_in_this_test
         # It runs all checks at once with short timeouts, which a busy test machine can miss.

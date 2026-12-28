@@ -7,6 +7,7 @@
 
 let
   cfg = config.t3os;
+  watchdogTry = "/var/lib/t3os/watchdog-try";
 in
 {
   config = lib.mkIf cfg.enable {
@@ -34,8 +35,7 @@ in
 
     boot.kernel.sysctl."kernel.panic_on_oops" = 1;
 
-    # Reboot when PID 1 hangs. NixOS uses Ubuntu's module deny list, which has the watchdog drivers,
-    # so they need an explicit modprobe.
+    # Reboot when PID 1 hangs. PID 1 looks for the watchdog again and again, so its driver can load late.
     systemd.settings.Manager = {
       RuntimeWatchdogSec = "30s";
       RebootWatchdogSec = "2min";
@@ -56,17 +56,33 @@ in
         value = "1048576";
       }
     ];
+    # On some PCs the watchdog is broken and restarts the PC at once. So only this service loads the driver,
+    # and the file watchdog-try is on the disk for the first 5 minutes. If a start finds it, the last one
+    # ended in that time, and the driver stays off for 30 days.
+    boot.blacklistedKernelModules = [
+      "iTCO_wdt"
+      "sp5100_tco"
+    ];
     systemd.services.t3os-watchdog = {
       description = "Load the hardware watchdog driver";
-      wantedBy = [ "sysinit.target" ];
-      before = [ "sysinit.target" ];
-      unitConfig = {
-        DefaultDependencies = false;
-        ConditionPathExists = "!/dev/watchdog0";
+      wantedBy = [ "multi-user.target" ];
+      unitConfig.ConditionPathExists = "!/dev/watchdog0";
+      path = [
+        pkgs.findutils
+        pkgs.kmod
+      ];
+      serviceConfig = {
+        StateDirectory = "t3os";
+        ExecCondition = "${pkgs.runtimeShell} -c '[ -z \"$(find ${watchdogTry} -mtime -30 2>/dev/null)\" ]'";
       };
-      serviceConfig.Type = "oneshot";
-      path = [ pkgs.kmod ];
-      script = "modprobe sp5100_tco || modprobe iTCO_wdt || true";
+      preStart = "touch ${watchdogTry} && sync";
+      script = ''
+        modprobe sp5100_tco || modprobe iTCO_wdt || true
+        sleep 10
+        [ ! -e /dev/watchdog0 ] || sleep 290
+      '';
+      # Also runs at a normal shutdown.
+      preStop = "rm -f ${watchdogTry}";
     };
 
     systemd.targets =

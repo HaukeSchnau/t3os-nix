@@ -7,6 +7,14 @@
 
 let
   cfg = config.t3os;
+  inherit (config.networking) networkmanager wireless;
+  usesWifi =
+    wireless.networks != { }
+    ||
+      networkmanager.enable
+      && lib.any (profile: profile.connection.type == "wifi") (
+        lib.attrValues networkmanager.ensureProfiles.profiles
+      );
 in
 {
   config = lib.mkIf cfg.enable {
@@ -41,9 +49,18 @@ in
 
     # MT7925 Wi-Fi drops and stalls with PCIe power saving on.
     boot.extraModprobeConfig = "options mt7925e disable_aspm=1";
-    services.udev.extraRules = ''
-      ACTION=="add", SUBSYSTEM=="net", KERNEL=="wl*", RUN+="${pkgs.iw}/bin/iw dev $name set power_save off"
-    '';
+    # Some laptops start with Wi-Fi blocked (rfkill). systemd would save that and restore it.
+    # Without a network in the configuration, somebody can have blocked it on purpose.
+    systemd.services.systemd-rfkill.serviceConfig = lib.mkIf usesWifi {
+      ExecStartPre = "${pkgs.runtimeShell} -c '${pkgs.coreutils}/bin/rm -f /var/lib/systemd/rfkill/*wlan'";
+    };
+    services.udev.extraRules =
+      lib.optionalString usesWifi ''
+        ACTION=="add", SUBSYSTEM=="rfkill", ATTR{type}=="wlan", ATTR{soft}="0"
+      ''
+      + ''
+        ACTION=="add", SUBSYSTEM=="net", KERNEL=="wl*", RUN+="${pkgs.iw}/bin/iw dev $name set power_save off"
+      '';
 
     systemd.services.t3os-net-watchdog = {
       description = "Recover a lost network";
