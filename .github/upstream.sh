@@ -14,7 +14,8 @@ latest=$(gh api "repos/$upstream/releases/latest" --jq .tag_name)
 
 title="Port T3OS $latest"
 if [[ ${1:-} != --print ]]; then
-  titles=$(gh issue list --state all --limit 1000 --json title --jq '.[].title')
+  # Only our own, because anybody can open an issue.
+  titles=$(gh issue list --author 'github-actions[bot]' --state all --limit 1000 --json title --jq '.[].title')
   ! grep -qxF "$title" <<<"$titles" || { echo "There is an issue for $latest already"; exit 0; }
 fi
 
