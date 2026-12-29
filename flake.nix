@@ -36,31 +36,55 @@
           config.allowUnfreePredicate = pkg: lib.getName pkg == "google-chrome";
         }
       );
+      # What the modules install.
+      machinePackages = eachSystem (system: {
+        runtime = pkgsFor.${system}.callPackage ./nix/runtime.nix { src = t3os; };
+        inherit (llm-agents.packages.${system})
+          claude-code
+          codex
+          opencode
+          ccusage
+          t3code
+          ;
+      });
+      tryImage =
+        system:
+        (lib.nixosSystem {
+          modules = [
+            self.nixosModules.default
+            ./nix/trial.nix
+            { nixpkgs.hostPlatform = system; }
+          ];
+        }).config.system.build.image;
     in
     {
-      packages = eachSystem (
-        system:
-        let
-          pkgs = pkgsFor.${system};
-        in
-        {
-          runtime = pkgs.callPackage ./nix/runtime.nix { src = t3os; };
-          inherit (llm-agents.packages.${system})
-            claude-code
-            codex
-            opencode
-            ccusage
-            t3code
-            ;
-        }
-      );
+      packages =
+        lib.genAttrs
+          [
+            "x86_64-linux"
+            "aarch64-linux"
+            "aarch64-darwin"
+          ]
+          (
+            system:
+            machinePackages.${system} or { }
+            // {
+              try = nixpkgs.legacyPackages.${system}.callPackage ./nix/try.nix { };
+            }
+          );
+
+      # What `try` downloads. The small one takes long, so GitHub makes it once for everybody.
+      legacyPackages = eachSystem (system: {
+        try-image = tryImage system { compression = 3; };
+        try-image-small = tryImage system { compression = 19; };
+      });
 
       nixosModules = {
         default =
           { pkgs, ... }:
           {
             imports = [ ./modules ];
-            t3os.packages = lib.mapAttrs (_: lib.mkDefault) self.packages.${pkgs.stdenv.hostPlatform.system};
+            t3os.packages = lib.mapAttrs (_: lib.mkDefault) machinePackages.${pkgs.stdenv.hostPlatform.system};
           };
         disk = {
           imports = [

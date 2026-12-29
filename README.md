@@ -56,6 +56,17 @@ The last two rows are the price of NixOS. Every session gets a note that explain
 
 ## Start
 
+**Just to try it,** on a Mac with Apple silicon or on Linux with KVM. You need [Nix](https://nixos.org/download/),
+and nothing gets installed:
+
+```sh
+nix run --extra-experimental-features 'nix-command flakes' github:HaukeSchnau/t3os-nix#try
+```
+
+This downloads about 3 GB once and starts a complete machine in a virtual machine. You get a link to its T3 Code,
+a terminal and its screen. Ctrl+C turns it off, and it keeps what you did until you delete its folder, `~/.cache/t3os-nix-try`.
+An agent in it cannot touch your files, but it can reach your network and the servers on your computer.
+
 **On a new machine.** Open a coding agent on your own computer and paste this:
 
 ```text
@@ -141,7 +152,8 @@ kernel option that starts [lib/stick-install.sh](lib/stick-install.sh).
 - **install, install-bios:** from an empty disk to a running system, and with UEFI an update that dies
   in early boot, after which the version before it starts again
 
-They need KVM. For ARM, CI only builds the packages.
+They need KVM. CI also makes a stick and installs from it, starts a throwaway machine, and starts the machine
+of `nix run .#try`. For ARM, it only builds.
 
 ## License
 

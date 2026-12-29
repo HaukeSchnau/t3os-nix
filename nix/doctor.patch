@@ -9,7 +9,7 @@
  SPACES_SOCK = "/tmp/t3os-spaces/ctl.sock"
  AGENT_SHELL = "/usr/local/lib/t3os/agent-shell.sh"
  DESKTOP_MCP = "/usr/local/lib/t3os/desktop_mcp.py"
-@@ -357,15 +357,15 @@
+@@ -357,15 +357,17 @@
      if rc != 0 or out.strip() not in ("yes", "no"):
          return SKIP, "cannot read clock synchronization status"
      if out.strip() == "no":
@@ -25,11 +25,13 @@
 -    # The macOS app binary crashes when started through a symlink, so resolve it.
 -    cli = os.path.realpath(box.which("tailscale") or "/Applications/Tailscale.app/Contents/MacOS/Tailscale")
 +    # In nixpkgs this is a link to tailscaled, which looks at the name that started it.
-+    cli = box.which("tailscale") or "tailscale"
++    cli = box.which("tailscale")
++    if not cli:
++        return SKIP, "Tailscale is turned off on this machine"
      rc, out, err = run([cli, "status", "--json"], env=box.env)
      try:
          status = json.loads(out)
-@@ -438,7 +438,7 @@
+@@ -438,7 +440,7 @@
          return SKIP, "cannot read it without passwordless sudo"
      # An update leaves it off on purpose, so do not tell an agent to just turn it on.
      return WARN, ("off, so the internet can reach what an agent starts if the router lets it in. "
@@ -38,7 +40,7 @@
  
  
  def open_ports(table: str) -> str:
-@@ -503,19 +503,12 @@
+@@ -503,19 +505,12 @@
  def tools_agent_updates(box: Box) -> Result:
      if not MANIFEST.exists():
          return SKIP, "no t3os manifest"
@@ -64,7 +66,7 @@
  
  
  @check("tools", "python")
-@@ -735,7 +728,7 @@
+@@ -735,7 +730,7 @@
          except OSError:
              ready = False
          if not ready:
@@ -73,7 +75,7 @@
      if ports:
          return OK, "VNC on " + ", ".join(map(str, ports))
      return WARN, "no VNC server: you cannot watch or take over"
-@@ -822,7 +815,7 @@
+@@ -822,7 +817,7 @@
          claude = servers.get("desktop") if isinstance(servers, dict) else None
      except ValueError:
          claude = None
@@ -82,7 +84,7 @@
      codex = re.search(r"^[ \t]*\[mcp_servers\.desktop\][ \t]*(?:#[^\n]*)?\n(.*?)(?=^[ \t]*\[|\Z)", settings, re.M | re.S)
      problems = [] if claude else ["not set up in Claude Code"]
      if not codex:
-@@ -842,7 +835,7 @@
+@@ -842,7 +837,7 @@
          try:
              server = tomllib.loads(settings)["mcp_servers"]["desktop"]
          except tomllib.TOMLDecodeError:  # its text can name private folders
@@ -91,7 +93,7 @@
          if server.get("enabled") is False:
              problems.append("disabled in Codex")
          else:
-@@ -867,7 +860,7 @@
+@@ -867,7 +862,7 @@
      if not any(AGENT_SHELL in h.get("command", "") for group in start for h in group.get("hooks", [])):
          issues.append("Claude SessionStart hook missing")
      if any(line not in codex for line in (f'BASH_ENV = "{AGENT_SHELL}"', 'T3OS_AGENT = "codex"', "shell_snapshot = false")):
@@ -100,7 +102,7 @@
      if ":99" in (box.plain.get("DISPLAY"), box.env.get("DISPLAY")):
          issues.append("shell inherits shared :99")
      if "DISPLAY=:99" in box.t3_env:
-@@ -1151,9 +1144,7 @@
+@@ -1151,9 +1146,7 @@
      if not total:
          return WARN, "no swap: memory spikes kill jobs at once"
      ram = int(re.search(r"^MemTotal:\s+(\d+)", read("/proc/meminfo"), re.M).group(1)) * 1024
@@ -111,7 +113,7 @@
      # 10% slack for RAM the firmware keeps.
      return (OK if total >= want * 0.9 else WARN), f"{gb(total)} swap, {gb(ram)} RAM"
  
-@@ -1284,7 +1275,7 @@
+@@ -1284,7 +1277,7 @@
      user = pwd.getpwuid(os.getuid())
      path = "/usr/bin:/bin:/usr/sbin:/sbin"
      if platform.system() == "Linux":

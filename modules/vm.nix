@@ -17,6 +17,8 @@ in
     # `t3os vm` builds this: the machine without its logins, secrets and files. It is there for accidents and
     # not for attackers, because it shares the host's Nix store and its network.
     virtualisation.vmVariant = {
+      imports = [ ../nix/key-from-host.nix ];
+
       networking.hostName = lib.mkForce "vm";
 
       t3os = {
@@ -50,17 +52,6 @@ in
           ])
         ];
         credentials."t3os.key".source = "key.pub";
-      };
-
-      systemd.services.t3os-vm-key = {
-        description = "Let the agents of the host log in";
-        wantedBy = [ "multi-user.target" ];
-        before = [ "sshd.service" ];
-        serviceConfig = {
-          Type = "oneshot";
-          ImportCredential = "t3os.key";
-        };
-        script = ''install -D -m 644 "$CREDENTIALS_DIRECTORY/t3os.key" /etc/ssh/authorized_keys.d/${cfg.user}'';
       };
     };
   };

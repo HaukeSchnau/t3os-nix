@@ -1,0 +1,41 @@
+name: Machine to try
+on:
+  schedule:
+    - cron: "41 2 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: try
+jobs:
+  publish:
+    strategy:
+      # One after the other: only the first runner has KVM. When its machine does not start, there is no second.
+      max-parallel: 1
+      matrix:
+        include:
+          - { runner: ubuntu-latest, system: x86_64-linux }
+          - { runner: ubuntu-24.04-arm, system: aarch64-linux }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Make room
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            extra-substituters = https://cache.numtide.com
+            extra-trusted-public-keys = niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g=
+      - name: Build it with the newest agents
+        run: |
+          nix flake update nixpkgs llm-agents
+          nix build -L .#try-image-small
+      - name: Start it
+        if: matrix.system == 'x86_64-linux'
+        run: sudo chmod 666 /dev/kvm && tests/try.sh result
+      - run: bash .github/publish-try.sh result
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

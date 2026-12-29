@@ -30,6 +30,7 @@ GitHub runs all of them for every branch. `nix flake check` runs the ones in `fl
 | `apply`, `stick-disk` | how a machine takes a new configuration, and which disk the stick takes. Fast, without KVM |
 | `commands` | only that the commands for the user's computer build |
 | `tests/stick.sh`, `tests/vm.sh` | a complete install from the stick, and `t3os vm`. They need KVM and the internet |
+| `tests/try.sh` | the machine of `nix run .#try`. Every Monday, `try.yml` builds it with the newest agents and publishes it |
 
 For ARM, GitHub only builds the packages. Nothing starts there.
 
