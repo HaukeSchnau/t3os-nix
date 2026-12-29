@@ -2,7 +2,7 @@
 usage="usage: nix run github:HaukeSchnau/t3os-nix#try
 
 Starts a complete T3OS machine in a window-less virtual machine on this computer, a Mac with Apple silicon
-or Linux with KVM. The first start downloads 2.6 GB. Everything is in ~/.cache/t3os-nix-try."
+or Linux with KVM. The first start downloads 3.1 GB. Everything is in ~/.cache/t3os-nix-try."
 [[ $# == 0 ]] || { echo "$usage" >&2; exit 1; }
 
 case $(uname -sm) in
@@ -35,7 +35,7 @@ flock -n 9 || {
 
 files=${T3OS_TRY_FILES:-https://github.com/HaukeSchnau/t3os-nix/releases/download/try}
 if [[ ! -e store ]]; then
-  echo "Downloading the machine (2.6 GB, only once)"
+  echo "Downloading the machine (3.1 GB, only once)"
   mkdir -p download
   # The list stays the same until all of it is here, also when there is a newer one.
   if [[ ! -e download/list ]]; then
@@ -80,7 +80,7 @@ try() { timeout --foreground -k 5 20 ssh -F ssh -o BatchMode=yes -o ConnectTimeo
 echo "Starting it"
 # In its own process group, so that Ctrl+C does not cut the power.
 set -m
-"${qemu[@]}" -cpu host -smp 4 -m "$memory" -display none -monitor none -serial file:console.log -no-reboot \
+"${qemu[@]}" -cpu host -smp 4 -m "$memory" -display none -monitor none -serial file:console.log -pidfile qemu.pid -no-reboot \
   -kernel kernel -initrd initrd \
   -append "$(<parameters) systemd.set_credential_binary=t3os.key:$(base64 -w0 key.pub)" \
   -drive file=store,format=raw,if=none,id=store,readonly=on -device virtio-blk-pci,drive=store,serial=store \
@@ -125,7 +125,7 @@ T3OS runs.
   Terminal    ssh -F $(printf %q "$folder/ssh") try
   Screen      vnc://127.0.0.1:15999   Password: $(head -n 1 <<<"$details")
 
-Agents need your account: run claude or codex in the terminal once and sign in.
+T3 Code helps you sign in to Claude, Codex and others. The agents work in the machine, not on this computer.
 Ctrl+C turns the machine off. It keeps what you did until you delete $folder."
 wait "$vm"
 echo "The machine is off."

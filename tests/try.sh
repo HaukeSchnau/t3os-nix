@@ -17,6 +17,8 @@ cleanup() {
   kill -INT -- "-$try" 2>/dev/null || true
   for _ in {1..90}; do kill -0 "$try" 2>/dev/null || break; sleep 1; done
   kill -KILL -- "-$try" 2>/dev/null || true
+  # It has a process group of its own. QEMU removes this file when it ends.
+  [[ ! -e $folder/qemu.pid ]] || kill -KILL "$(<"$folder/qemu.pid")" || true
   rm -rf "$XDG_CACHE_HOME"
 }
 start() {
@@ -48,7 +50,9 @@ stop() {
 
 start
 link=$(grep -o 'http[^ ]*pair#token=[^ ]\+' "$log") || fail "there is no link with a token"
-curl -fsS -o /dev/null "$link" || fail "T3 Code does not answer"
+# What the page behind the link does.
+curl -fsS -o /dev/null -H "content-type: application/json" -d "{\"credential\":\"${link#*token=}\"}" \
+  "${link%/pair*}/api/auth/browser-session" || fail "the link does not pair"
 [[ $(timeout 5 bash -c 'exec 3<>/dev/tcp/127.0.0.1/15999; head -c 3 <&3') == RFB ]] || fail "no screen at port 15999"
 [[ $(in_machine 'cat ~/.config/t3os/vnc-password') == "$(sed -n 's/.*Password: //p' "$log")" ]] || fail "wrong password"
 { "$command" 2>&1 || true; } | grep "It runs already" || fail "it starts twice"

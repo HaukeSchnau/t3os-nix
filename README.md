@@ -63,7 +63,7 @@ and nothing gets installed:
 nix run --extra-experimental-features 'nix-command flakes' github:HaukeSchnau/t3os-nix#try
 ```
 
-This downloads about 3 GB once and starts a complete machine in a virtual machine. You get a link to its T3 Code,
+This downloads about 3.5 GB once and starts a complete machine in a virtual machine. You get a link to its T3 Code,
 a terminal and its screen. Ctrl+C turns it off, and it keeps what you did until you delete its folder, `~/.cache/t3os-nix-try`.
 An agent in it cannot touch your files, but it can reach your network and the servers on your computer.
 
