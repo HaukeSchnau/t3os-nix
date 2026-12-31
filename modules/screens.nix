@@ -63,6 +63,9 @@ in
     systemd.tmpfiles.rules = [
       # Keep the control socket when /tmp is cleaned.
       "x /tmp/t3os-spaces"
+      # But not after a restart, because another account can own the folder. systemd takes only one line for
+      # each path, so this one is a pattern.
+      "R! /tmp/t3os-space[s]"
       "d /tmp/.X11-unix 1777 root root -"
       # Playwright looks here for `channel: "chrome"`.
       "L+ /opt/google/chrome/chrome - - - - ${runtime.stable}/bin/google-chrome"
@@ -138,7 +141,11 @@ in
           description = "Creates a private screen for each agent session";
           after = [ "t3os-wm.service" ];
           wants = [ "t3os-wm.service" ];
-          serviceConfig.ExecStart = "${runtime}/bin/t3os-space daemon";
+          serviceConfig = {
+            ExecStart = "${runtime}/bin/t3os-space daemon";
+            # Also after a SIGTERM from another program, which counts as a clean end.
+            Restart = "always";
+          };
         };
 
       }
@@ -151,7 +158,14 @@ in
             # Until the machine joins a tailnet.
             RestartSec = "5min";
           };
-          script = "timeout 10 tailscale serve --bg --tcp 5999 tcp://localhost:5999";
+          # Tailscale would replace a forward that the user made on this port. While it starts, it can answer that
+          # there is none.
+          script = ''
+            timeout 10 tailscale status --json --peers=false | jq -e '.BackendState == "Running"' >/dev/null
+            forwards=$(timeout 10 tailscale serve status --json)
+            jq -e '.TCP["5999"]' <<<"$forwards" >/dev/null ||
+              timeout 10 tailscale serve --bg --tcp 5999 tcp://localhost:5999
+          '';
         };
       }
     );
@@ -161,7 +175,11 @@ in
     systemd.services.t3os-renew-screens = {
       description = "Use the new version of the agent screens";
       startAt = "*:0/10";
-      path = [ runtime ];
+      path = [
+        runtime
+        pkgs.openbox
+        pkgs.tmux
+      ];
       serviceConfig = {
         Type = "oneshot";
         User = cfg.user;
@@ -169,6 +187,24 @@ in
       };
       script = ''
         export XDG_RUNTIME_DIR=/run/user/$UID
+        # This closes nothing, so it does not wait: once after each start and each switch, also back and forth.
+        switch=$(stat -c %Y /run/current-system)
+        stamp=$XDG_RUNTIME_DIR/t3os-renewed
+        if [[ ! -e $stamp || $(<"$stamp") != "$switch" ]]; then
+          systemctl --user try-restart t3os-panel
+          for display in :99 $(t3os-space list 2>/dev/null | cut -f2); do
+            DISPLAY=$display openbox --reconfigure || true
+          done
+          echo "$switch" >"$stamp"
+        fi
+
+        # A tmux server reads /etc/tmux.conf only when it starts, and that file can be the user's own.
+        shopt -s dotglob
+        for socket in /tmp/tmux-$UID/* "$XDG_RUNTIME_DIR/tmux-$UID"/*; do
+          variables=$(tmux -S "$socket" show-options -gv update-environment 2>/dev/null) || continue
+          grep -qx T3OS_SCREEN <<<"$variables" || tmux -S "$socket" source-file ${runtime}/lib/t3os/tmux.conf
+        done
+
         pid=$(systemctl --user show -P MainPID t3os-spaced)
         [[ $pid != 0 ]] || exit 0
         ! grep -qzxF ${runtime}/bin/t3os-space "/proc/$pid/cmdline" || exit 0

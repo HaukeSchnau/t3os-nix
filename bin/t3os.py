@@ -254,9 +254,15 @@ def ps():
 def browser():
     if show("t3os-browser.service")["ActiveState"] != "active":
         sys.exit("It does not run. Set t3os.browser.signedIn = true in the configuration to have one.")
-    host = socket.gethostname()
-    print(f"Sign in here    vnc://{host}:5999 on your tailnet")
-    print(f"  without one   ssh -N -L 5999:localhost:5999 {getpass.getuser()}@{host}, then vnc://localhost:5999")
+    tunnel = f"ssh -N -L 5999:localhost:5999 {getpass.getuser()}@{socket.gethostname()}, then vnc://localhost:5999"
+    # T3OS's tools know if the port leads to the screen, and the name of this machine in the tailnet.
+    sys.path.append("/run/current-system/sw/lib/t3os")
+    from desktop_mcp import tailnet_host
+    if host := tailnet_host(5999):
+        print(f"Sign in here    vnc://{host}:5999 on your tailnet")
+        print(f"  without one   {tunnel}")
+    else:
+        print(f"Sign in here    {tunnel}")
     print("VNC password    ~/.config/t3os/vnc-password on this machine")
     print("Agents connect  http://localhost:9222")
 

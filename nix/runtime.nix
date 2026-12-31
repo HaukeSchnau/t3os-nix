@@ -25,7 +25,10 @@ stdenvNoCC.mkDerivation {
   inherit (release) version;
   inherit src;
 
-  patches = [ ./doctor.patch ];
+  patches = [
+    ./doctor.patch
+    ./desktop.patch
+  ];
 
   buildInputs = [ python3 ];
 
@@ -42,7 +45,7 @@ stdenvNoCC.mkDerivation {
     substituteInPlace usr/local/bin/t3os-space \
       --replace-fail '"libcrypto.so.3"' '"${lib.getLib openssl}/lib/libcrypto.so.3"' \
       --replace-fail '"xtigervncviewer", ["xtigervncviewer"' '"vncviewer", ["vncviewer"' \
-      --replace-fail '*(["-rendernode", gpu[0]] if gpu else [])' ""
+      --replace-fail '*(["-rendernode", gpu[0]] if gpu else []), options=' 'options='
     substituteInPlace usr/local/lib/t3os/wait_button.py \
       --replace-fail '"libX11.so.6"' '"${lib.getLib libx11}/lib/libX11.so.6"'
     substituteInPlace usr/local/bin/t3os-doctor \
@@ -64,7 +67,12 @@ stdenvNoCC.mkDerivation {
       --replace-fail /etc/xdg/openbox/rc.xml ${openbox}/etc/xdg/openbox/rc.xml \
       --replace-fail '>/etc/xdg/t3os/openbox-rc.xml' '>etc/xdg/t3os/openbox-rc.xml'
     bash openbox-rc.sh
+    substituteInPlace etc/tmux.conf --replace-fail /usr/local ${stable}
     grep -q '<name>t3os</name>' etc/xdg/t3os/openbox-rc.xml
+
+    # An edit above can still fit and leave broken code.
+    python3 -c 'import ast, sys; [ast.parse(open(file).read(), file) for file in sys.argv[1:]]' \
+      usr/local/bin/{t3os-space,t3os-doctor} usr/local/lib/t3os/{release,desktop_mcp.py,wait_button.py}
 
     runHook postBuild
   '';
@@ -75,9 +83,12 @@ stdenvNoCC.mkDerivation {
     mkdir -p $out/{bin,lib/t3os,etc/xdg}
     cp -r etc/xdg/t3os $out/etc/xdg/
     cp -r usr/local/share $out/share
+    # Only for the D-Bus of Ubuntu, which waits a minute for a portal that cannot start. The one of NixOS does not, and
+    # this file could take the place of the portal on a machine with a desktop.
+    rm -r $out/share/dbus-1
     install -m 755 usr/local/bin/{google-chrome,t3os-space,t3os-doctor} $out/bin/
     install -m 755 usr/local/lib/t3os/{panel,release} $out/lib/t3os/
-    install -m 644 usr/local/lib/t3os/{agent-shell.sh,desktop_mcp.py,wait_button.py} $out/lib/t3os/
+    install -m 644 etc/tmux.conf usr/local/lib/t3os/{agent-shell.sh,desktop_mcp.py,wait_button.py} $out/lib/t3os/
     install -D -m 644 -t $out/lib/udev/rules.d etc/udev/rules.d/90-t3os-apple-ssd.rules
     ln -s ${lib.getExe google-chrome} $out/bin/google-chrome-stable
 

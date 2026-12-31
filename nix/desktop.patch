@@ -1,0 +1,47 @@
+--- a/stick/root/usr/local/lib/t3os/desktop_mcp.py
++++ b/stick/root/usr/local/lib/t3os/desktop_mcp.py
+@@ -169,7 +169,7 @@
+                 notices.append(f"Your old screen is gone. You now have a new empty screen, "
+                                f"DISPLAY={space['display']}. Start your apps again on "
+                                f"DISPLAY={space['display']}. Chrome now saves downloads in "
+-                               f"~/Downloads/screen-{space['n']}/.")
++                               f"{download_folder(space['n'])}.")
+         if hasattr(calling, "typing"):
+             if calling.typing not in (None, space["conn"]):
+                 raise RuntimeError("The screen was replaced while typing. The rest of the text was not typed.")
+@@ -184,6 +184,17 @@
+         return dict(space)
+ 
+ 
++def download_folder(n: int) -> str:
++    """Where Chrome on screen n saves files. After an update, the t3os-spaced of T3OS 0.0.8 runs until no
++    screen is open, and it does not give each screen a folder."""
++    try:
++        with open(os.path.expanduser(f"~/.cache/t3os/spaces/{n}/chrome/Default/Preferences")) as f:
++            path = json.load(f)["download"]["default_directory"]
++        return path.replace(os.path.expanduser("~"), "~", 1) + "/"
++    except (OSError, ValueError, LookupError, TypeError):
++        return "the user's normal download folder"
++
++
+ def told(text: str = "ok") -> str:
+     """A tool's reply, plus any notice the agent has not seen yet."""
+     with lock:
+@@ -332,7 +343,7 @@
+                  f"(`ssh -o ExitOnForwardFailure=yes -L {port}:localhost:{port} {host}`, then `vnc://localhost:{port}`)")
+     return told(f"Private screen: space {s['n']}, DISPLAY={d}. {shell} {watch}, or t3os on the "
+                 f"main screen. The screen stops 30 minutes after this session ends. "
+-                f"Chrome saves downloads in ~/Downloads/screen-{s['n']}/.")
++                f"Chrome saves downloads in {download_folder(s['n'])}.")
+ 
+ 
+ @tool
+@@ -526,7 +537,7 @@
+     s = {} if SHARED_DISPLAY else current()
+     profile = [f"--user-data-dir={os.path.expanduser('~')}/.cache/t3os/spaces/{s['n']}/chrome"] if s else []
+     spawn([*CHROME, *profile, "--new-window", url])
+-    downloads = f" Downloads go to ~/Downloads/screen-{s['n']}/." if s else ""
++    downloads = f" Downloads go to {download_folder(s['n'])}." if s else ""
+     return told("opened. Wait for it to load. Then take a screenshot." + downloads)
+ 
+ 

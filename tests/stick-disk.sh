@@ -5,7 +5,7 @@ set -euo pipefail
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 # The functions of the script, with the files in the place of /dev.
-functions=$(sed -n '/^\(say\|describe\)() {.*}$/p; /^\(stop\|is_blank\|pick_disk\)() {$/,/^}$/p' "$1" |
+functions=$(sed -n '/^\(say\|describe\)() {.*}$/p; /^\(stop\|is_blank\|pick_disk\|write_hardware\)() {$/,/^}$/p' "$1" |
   sed "s|/dev/\(\\\$[1d]\)|$work/\1|g; s|/sys/block/|$work/sys/|g")
 src=$work/src
 mkdir "$src" "$work/sys"
@@ -76,4 +76,26 @@ table="$usb
 sda 32 0 sata
 fd0 0.000004 1 "
 t "a disk that is too small" "no internal disk of 64 GB" ERASE
+
+# shellcheck disable=SC2034,SC2329 # write_hardware uses and calls these
+hardware() { # NAME ROOM YES-OR-NO
+  local out
+  out=$(
+    nixos-generate-config() { printf '{\n}\n'; }
+    disk_id() { echo /dev/disk/by-id/test; }
+    stat() { if [[ $1 != -f ]]; then command stat "$@"; else [[ -n $room ]] && echo "$room"; fi; }
+    room=$2 disk=sda name=office config=$work/config
+    mkdir -p "$config/machines/office"
+    eval "$functions" && write_hardware
+    grep -q "canTouchEfiVariables = lib.mkForce false" "$config/machines/office/hardware.nix" && echo no || echo yes
+  )
+  if [[ $out == "$3" ]]; then echo "ok    $1"; else
+    failed=1
+    printf 'WRONG %s\n%s\n' "$1" "$out"
+  fi
+}
+hardware "firmware with room gets a boot entry" "262144 90000" yes
+hardware "firmware without room gets none" "262144 4095" no
+hardware "firmware that does not say how much is free gets a boot entry" "0 0" yes
+hardware "a PC with BIOS" "" yes
 exit "$failed"

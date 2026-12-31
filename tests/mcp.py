@@ -45,10 +45,15 @@ def until(what, check, seconds=60):
 one, two = Session("session-one"), Session("session-two")
 assert one.shell("echo $DISPLAY") == "", "a shell has a display before its session has a screen"
 
-one.tool("screen_info")
+assert "downloads in ~/Downloads/screen-1/." in one.tool("screen_info")[0]["text"]
 two.tool("screen_info")
 displays = one.shell("echo $DISPLAY"), two.shell("echo $DISPLAY")
 assert displays == (":101", ":102"), displays
+
+one.shell("tmux new-session -d sleep 600")
+subprocess.run(["tmux", "new-session", "-d", "env >/tmp/job; exec sleep 600"], check=True)
+job = until("a job in tmux starts", lambda: os.path.exists("/tmp/job") and open("/tmp/job").read())
+assert "session-one" not in job, "somebody else's job in tmux belongs to the agent that started tmux first"
 
 one.tool("open_url", url="file:///etc/test/page.html")
 title = until("Chrome shows the page",

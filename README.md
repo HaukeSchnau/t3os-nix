@@ -122,7 +122,8 @@ Chrome and Claude Code are not free software. By enabling this module you instal
 ## What is missing
 
 - **The install ping, `t3os feedback` and `t3os update`.** They report to T3OS or update Ubuntu.
-  t3os-nix itself sends nothing. Claude Code, Codex and Chrome have their own rules.
+  t3os-nix itself sends nothing. When somebody runs `t3os-doctor`, it asks GitHub for the newest T3OS release, and
+  Google or Cloudflare for the time. Claude Code, Codex and Chrome have their own rules.
 - **The kernel check,** which shows an earlier crash on the login screen. `journalctl -k -b -1` has the
   kernel's last messages before a restart.
 - **The graphics card in the agent screens.** nixpkgs builds their server without it, so the processor draws

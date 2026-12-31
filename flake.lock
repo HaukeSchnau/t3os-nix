@@ -149,16 +149,16 @@
     "t3os": {
       "flake": false,
       "locked": {
-        "lastModified": 1798334403,
-        "narHash": "sha256-El1laCPeM/zb/mRCl8u6VGnePlAKT37nmf4VoFaNzf0=",
+        "lastModified": 1798678514,
+        "narHash": "sha256-/+b28pAGIGTVvMIQXXVfFjVsgAT3gKZ3HJ1crJe+LE4=",
         "owner": "pingdotgg",
         "repo": "t3os",
-        "rev": "d40d76f0d684dceb67251a382da00bfffab57d78",
+        "rev": "2b17de38f45af57be3c2e8f70dbcfa25ea952628",
         "type": "github"
       },
       "original": {
         "owner": "pingdotgg",
-        "ref": "v0.0.8",
+        "ref": "v0.0.9",
         "repo": "t3os",
         "type": "github"
       }

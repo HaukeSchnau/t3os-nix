@@ -12,6 +12,15 @@ in
   config = lib.mkIf cfg.enable {
     environment.systemPackages = with pkgs; [
       (writers.writePython3Bin "t3os" { doCheck = false; } (builtins.readFile ../bin/t3os.py))
+      # SSH sends the name of the terminal. ncurses has Ghostty and kitty, but not under the names that they send.
+      # Their own entries can do more, so those win if somebody has them.
+      (lib.lowPrio (
+        runCommand "t3os-terminfo" { } ''
+          mkdir -p $out/share/terminfo/x
+          ln -s ${ncurses}/share/terminfo/g/ghostty $out/share/terminfo/x/xterm-ghostty
+          ln -s ${ncurses}/share/terminfo/k/kitty $out/share/terminfo/x/xterm-kitty
+        ''
+      ))
       bc
       btop
       bubblewrap
@@ -127,6 +136,13 @@ in
         wayland
       ];
     };
+
+    # A tmux server keeps the variables of the agent that started it, and then all its jobs end with that agent's
+    # screen. Only if there is no such file: somebody can have made one by hand, and environment.etc would replace it.
+    # With another file, t3os-renew-screens tells the server. In an overlay, the link would hide a later file.
+    systemd.tmpfiles.rules = lib.mkIf (!config.system.etc.overlay.enable) [
+      "L /etc/tmux.conf - - - - ${cfg.packages.runtime.stable}/lib/t3os/tmux.conf"
+    ];
 
     programs.direnv.enable = lib.mkDefault true;
 

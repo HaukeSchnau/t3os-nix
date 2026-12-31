@@ -1,6 +1,6 @@
 # This box runs T3OS on NixOS
 
-- NixOS, not Ubuntu. There is no `apt`. `sudo` needs no password.
+- NixOS, not Ubuntu. There is no `apt`. `sudo` needs no password. To check that, run `sudo -n true`. `sudo -n -v` can fail although `sudo` works.
 - If a tool is missing, run it from nixpkgs: `nix shell nixpkgs#<package> -c <command>`, or open a shell with several: `nix shell nixpkgs#{ffmpeg,yt-dlp}`. Find a package with `nix search nixpkgs <word>`. Do not work around a missing tool.
 - To keep a tool or change the system (services, users, ports, kernel), edit `/etc/nixos/shared.nix` or `/etc/nixos/machines/<host name>/default.nix` and run `sudo nixos-rebuild switch --flake /etc/nixos`. Files in `/etc` and systemd units are made from it, so an edit there fails or is lost.
 - `/etc/nixos` is a copy of your user's repo. Tell your user what you changed, so that they add it there too.

@@ -41,21 +41,25 @@ A new test also goes into the list in `.github/workflows/ci.yml` and into the RE
 
 `flake.nix` pins a release. [nix/runtime.nix](nix/runtime.nix) installs T3OS's own files from it and replaces the Ubuntu paths,
 [nix/doctor.patch](nix/doctor.patch) changes the doctor, and the modules do with NixOS options what T3OS does with files in
-`stick/root/etc` and with its setup scripts. The rest of `stick/` is the installer for Ubuntu, which does not exist here,
-with one exception: our stick is written with T3OS's `stick/flash.sh`, which erases a USB drive. No test covers that.
+`stick/root/etc` and with its setup scripts. The rest of `stick/` is the installer for Ubuntu. We do not install it, but some
+of its fixes are for problems that we have too: [lib/stick-install.sh](lib/stick-install.sh) does what `early.sh` does, and
+`t3os-setup` and `t3os-share` in [modules/screens.nix](modules/screens.nix) do what `desktop.sh` does. Our stick is written with
+T3OS's own `stick/flash.sh`, which erases a USB drive. No test covers that.
 
 Work on a branch `t3os-X.Y.Z`.
 
 1. **Read what changed.** Clone T3OS. Read the items of every version after the pinned one in `CHANGELOG.md`, and
-   `git diff OLD NEW -- VERSION bin/t3os-doctor stick/root stick/flash.sh`. When `flash.sh` changed, read how it picks and
-   confirms the drive, and compare it with how `lib/fleet.nix` and `lib/stick.sh` call it. Make a list with every item and every changed file of that diff, each with
-   one of four answers: *comes with the pin*, *comes with the pin, but changes what our notes or tests say*, *needs a change
-   here*, or *does not exist here*, with the reason. The step is done when no item and no file is left without an answer.
+   `git diff OLD NEW -- VERSION bin/t3os-doctor stick/root stick/{flash,early,late,desktop}.sh`. When `flash.sh` changed, read
+   how it picks and confirms the drive, and compare it with how `lib/fleet.nix` and `lib/stick.sh` call it. Make a list with
+   every item and every changed file of that diff, each with one of four answers: *comes with the pin*, *comes with the pin, but
+   changes what our notes or tests say*, *needs a change here*, or *does not exist here*, with the reason. The step is done when
+   no item and no file is left without an answer.
 2. **Move the pin.** Change the tag in `flake.nix`, run `nix flake update t3os`, and repair `runtime.nix` and `doctor.patch`
    until `nix build .#packages.x86_64-linux.runtime` passes.
    - For `doctor.patch`, apply it with `patch -p1` to a copy of the new doctor, repair what failed, read what applied with fuzz,
      and write the patch new with `diff -u`.
-   - A new file that an installed one calls has to be installed too.
+   - A new file that an installed one calls has to be installed too. A new file in `usr/local/share` gets installed by itself,
+     so check that it does no harm on NixOS.
    - `--replace-fail` does not tell you about new Ubuntu paths. Search the built package for `/usr/bin`, `/usr/local`,
      `/var/lib/t3os`, `lib*.so`, names of Ubuntu's services such as `chrony`, and programs that Ubuntu has by default. Comments
      and paths for macOS may stay.

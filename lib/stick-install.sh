@@ -120,7 +120,7 @@ disk_id() {
 }
 
 write_hardware() {
-  local file=$config/machines/$name/hardware.nix size device
+  local file=$config/machines/$name/hardware.nix size device total free
   if [[ -s $src/disk ]]; then device=$(<$src/disk); else device=$(disk_id); fi
   size=$(lsblk -dbnro SIZE "/dev/$disk")
   {
@@ -128,6 +128,12 @@ write_hardware() {
     echo
     echo "  t3os.disk.device = lib.mkOverride 1400 \"$device\"; # stick.sh knows from 1400 that nobody chose it"
     echo "  t3os.disk.firmware = lib.mkForce \"$([[ -d /sys/firmware/efi ]] && echo uefi || echo bios)\";"
+    # Without room for a boot entry in the firmware, the install would stop, and by then the disk is erased. The
+    # PC also starts without one. Firmware that does not say how much is free has a total of 0.
+    read -r total free < <(stat -f -c '%b %a' /sys/firmware/efi/efivars 2>/dev/null) || true
+    if [[ ${total:-0} -gt 0 && $free -lt 4096 ]]; then
+      echo "  boot.loader.efi.canTouchEfiVariables = lib.mkForce false; # this PC has no room for a boot entry"
+    fi
     if [[ $size -lt 100000000000 ]]; then
       echo '  t3os.disk.swapSize = lib.mkForce "12G";'
       echo '  t3os.disk.t3Size = lib.mkForce "8G";'

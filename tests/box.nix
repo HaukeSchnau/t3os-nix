@@ -18,6 +18,7 @@ in
     environment.etc = {
       "test/mcp.py".source = ./mcp.py;
       "test/login.py".source = ./login.py;
+      "test/bin/tailscale".source = ./tailscale.sh;
       "test/page.html".text = "<title>hello from the page</title>";
       "test/other.html".text = "<title>hello from the other page</title>";
     };
@@ -42,6 +43,12 @@ in
 
     def agent(command: str) -> str:
         return box.succeed(ssh + shlex.quote(command))
+
+    # After the restart below, the screens have to work although another account took their folder.
+    box.wait_for_unit("multi-user.target")
+    box.succeed("systemctl stop user@1000 && rm -rf /tmp/t3os-spaces && install -d -o nobody /tmp/t3os-spaces")
+    # And the restart must not replace a file that somebody made by hand.
+    box.succeed("test -L /etc/tmux.conf && rm /etc/tmux.conf && echo 'set -g mouse on' >/etc/tmux.conf && sync")
 
     with subtest("a watchdog that restarts the machine is not loaded again"):
         box.wait_for_file("/dev/watchdog0")
@@ -72,21 +79,96 @@ in
         assert agent("npm prefix -g").strip() == "/home/agent/.local"
         assert "/home/agent/.local/bin" in agent("echo $PATH")
 
+    with subtest("tmux starts from the terminals Ghostty and kitty"):
+        for terminal in ["xterm-ghostty", "xterm-kitty"]:
+            agent(f"script -qec 'TERM={terminal} tmux -L {terminal} new-session true' /dev/null")
+
+    def no_restarts() -> None:
+        for unit in ["t3os-display", "t3os-wm", "t3os-panel", "t3os-spaced", "t3code"]:
+            state = agent(f"systemctl --user show -P ActiveState -P NRestarts {unit}").split()
+            assert set(state) == {"active", "0"}, f"{unit}: {state}"
+
+    # The next tests restart some of them, which starts the count again.
+    no_restarts()
+
+    with subtest("a tmux.conf that somebody made by hand stays"):
+        assert box.succeed("cat /etc/tmux.conf") == "set -g mouse on\n"
+        box.succeed("rm /etc/tmux.conf && systemd-tmpfiles --create --prefix=/etc/tmux.conf && test -s /etc/tmux.conf")
+
+    with subtest("the screen service comes back after a signal"):
+        agent("kill $(systemctl --user show -P MainPID t3os-spaced) && sleep 1")
+        box.wait_until_succeeds(ssh + "t3os-space list", timeout=60)
+
+    with subtest("a Tailscale forward of the user on the port of the shared screen stays"):
+        path = agent("systemctl --user show -P Environment t3os-spaced | grep -o 'PATH=.*'").strip().replace("PATH=", "PATH=/etc/test/bin:", 1)
+        folder = "/run/user/1000/systemd/user/t3os-share.service.d"
+        agent(f"mkdir -p {folder} && printf '[Service]\\nEnvironment={path}\\n' >{folder}/tailscale.conf && systemctl --user daemon-reload")
+        box.wait_for_unit("t3os-browser.service", "agent")
+        for forward, shown in [("5999 localhost:8080", False), ("5998 localhost:5998", True)]:
+            agent(f"echo {forward} >forwards && systemctl --user restart t3os-share")
+            assert agent("cat forwards").splitlines() == [forward] + ["5999 localhost:5999"] * shown, agent("cat forwards")
+            command = "PATH=/etc/test/bin:$PATH t3os browser"
+            if shown:
+                box.wait_until_succeeds(ssh + shlex.quote(f"{command} | grep vnc://box-1:5999"), timeout=60)
+            else:
+                assert "tailnet" not in agent(command)
+            assert "tailnet" not in agent(f"STATE=Stopped {command}")
+        agent(f"echo 'Environment=STATE=Stopped' >>{folder}/tailscale.conf && systemctl --user daemon-reload")
+        agent("echo 5998 localhost:5998 >forwards && ! systemctl --user restart t3os-share")
+        assert agent("cat forwards") == "5998 localhost:5998\n", "shared without a connection"
+        agent(f"rm -r {folder} && systemctl --user daemon-reload")
+
+    # So that it runs only when the next tests start it.
+    box.succeed("systemctl stop t3os-renew-screens.timer t3os-renew-screens.service")
+
+    no_screens = ssh + shlex.quote('screens=$(t3os-space list) && test -z "$screens"')
+
+    with subtest("an update brings its settings to the window managers and the tmux that run"):
+        agent("systemd-run --user --quiet --collect --unit=private -E PATH sh -c 'sleep 600 | t3os-space hold'")
+        box.wait_until_succeeds(ssh + shlex.quote("t3os-space list | grep manual"))
+        displays = [":99", agent("t3os-space list | cut -f2").strip()]
+        for display in displays:
+            box.wait_until_succeeds(ssh + shlex.quote(f"DISPLAY={display} xprop -root _OB_THEME | grep t3os"), timeout=60)
+            agent(f"DISPLAY={display} xprop -root -f _OB_THEME 8u -set _OB_THEME old")
+        # A name that starts with a dot is a hidden file.
+        agent("CLAUDE_CODE_SESSION_ID=somebody tmux -L .old -f /dev/null new-session -d sleep 600")
+        panel = agent("systemctl --user show -P MainPID t3os-panel")
+
+        box.succeed("touch -h /run/current-system && systemctl start t3os-renew-screens")
+        for display in displays:
+            box.wait_until_succeeds(ssh + shlex.quote(f"DISPLAY={display} xprop -root _OB_THEME | grep t3os"), timeout=60)
+        assert agent("systemctl --user show -P MainPID t3os-panel") != panel
+        agent("tmux -L .old new-session -d 'env >job; exec sleep 600'")
+        box.wait_until_succeeds(ssh + "test -s job", timeout=60)
+        agent("! grep somebody job")
+
+        panel = agent("systemctl --user show -P MainPID t3os-panel")
+        agent("tmux -L .old kill-server; CLAUDE_CODE_SESSION_ID=somebody tmux -L .old -f /dev/null new-session -d sleep 600")
+        box.succeed("systemctl start t3os-renew-screens")
+        assert agent("systemctl --user show -P MainPID t3os-panel") == panel, "without a switch, it replaces the bar again"
+        agent("tmux -L .old show-environment -g | grep -x -- -CLAUDE_CODE_SESSION_ID")
+        agent("tmux -L .old kill-server; systemctl --user stop private")
+        box.wait_until_succeeds(no_screens)
+
     with subtest("an update replaces the screen service when no agent has a screen"):
         def daemon() -> str:
             return agent("tr '\\0' ' ' </proc/$(systemctl --user show -P MainPID t3os-spaced)/cmdline")
 
         dropin = "/run/user/1000/systemd/user/t3os-spaced.service.d"
-        agent(f"cp $(readlink -f $(command -v t3os-space)) old-version && mkdir -p {dropin}")
+        # As in T3OS 0.0.8, it does not tell Chrome where to save files.
+        agent(f"sed 's|chrome/Default/Preferences|chrome/Default/none|' $(readlink -f $(command -v t3os-space)) >old-version && chmod +x old-version && mkdir -p {dropin}")
         agent(f"printf '[Service]\\nExecStart=\\nExecStart=%s daemon\\n' ~/old-version >{dropin}/old.conf")
         agent(f"systemctl --user daemon-reload && systemctl --user restart t3os-spaced && rm {dropin}/old.conf && systemctl --user daemon-reload")
         box.wait_until_succeeds(ssh + "t3os-space list")
+        request = json.dumps({"id": 1, "method": "tools/call", "params": {"name": "screen_info", "arguments": {}}})
+        info = agent(f"coproc M {{ python3 /run/current-system/sw/lib/t3os/desktop_mcp.py; }}; echo {shlex.quote(request)} >&''${{M[1]}}; read -rt 60 line <&''${{M[0]}}; echo $line")
+        assert "downloads in the user's normal download folder." in info, info
         agent("systemd-run --user --quiet --unit=hold -E PATH sh -c 'sleep 600 | t3os-space hold'")
         box.wait_until_succeeds(ssh + shlex.quote("t3os-space list | grep manual"))
         box.succeed("systemctl start t3os-renew-screens")
         assert "old-version" in daemon(), daemon()
         agent("systemctl --user stop hold")
-        box.wait_until_fails(ssh + shlex.quote("t3os-space list | grep manual"))
+        box.wait_until_succeeds(no_screens)
         box.succeed("systemctl start t3os-renew-screens")
         assert "old-version" not in daemon(), daemon()
         box.wait_until_succeeds(ssh + "t3os-space list")
@@ -111,9 +193,7 @@ in
         print(agent("python3 /etc/test/login.py"))
 
     with subtest("no service of the screens had to restart"):
-        for unit in ["t3os-display", "t3os-wm", "t3os-panel", "t3os-spaced", "t3code"]:
-            state = agent(f"systemctl --user show -P ActiveState -P NRestarts {unit}").split()
-            assert set(state) == {"active", "0"}, f"{unit}: {state}"
+        no_restarts()
 
     with subtest("upstream's doctor finds nothing broken"):
         normal_on_a_healthy_pc = {"sandbox.harness"}
